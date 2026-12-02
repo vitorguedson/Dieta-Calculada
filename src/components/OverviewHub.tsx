@@ -9,7 +9,6 @@ import {
   Trash2,
   ArrowRight,
   Sparkles,
-  CheckCircle2,
   Utensils,
   Zap,
   Calendar,
@@ -48,8 +47,6 @@ interface OverviewHubProps {
   onToggleTrainingDay: (val: boolean) => void;
   waterCupsToday: number;
   onUpdateWater: (delta: number) => void;
-  completedWorkouts: string[];
-  onToggleWorkout: (id: string) => void;
   onRemoveMeal: (id: string) => void;
   onNavigate: (tab: ActiveTab) => void;
 }
@@ -80,8 +77,6 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   onToggleTrainingDay,
   waterCupsToday,
   onUpdateWater,
-  completedWorkouts,
-  onToggleWorkout,
   onRemoveMeal,
   onNavigate,
 }) => {
@@ -89,13 +84,6 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   const kcalPct = Math.min(100, Math.round((todayTotals.calories / activeDailyCalorieTarget) * 100));
   const remainingKcal = activeDailyCalorieTarget - todayTotals.calories;
   const isToday = selectedDateKey === todayKey;
-
-  // Determine selected day's weekday index (0 = Mon .. 6 = Sun)
-  const [y, m, d] = selectedDateKey.split('-').map(Number);
-  const selectedJsDay = new Date(y, (m || 1) - 1, d || 1).getDay();
-  const dayIdx = selectedJsDay === 0 ? 6 : selectedJsDay - 1;
-  const todaysWorkout = trainingPlan.days[dayIdx] || trainingPlan.days[0];
-  const isTodayWorkoutDone = completedWorkouts.includes(todaysWorkout.id);
 
   const radius = 66;
   const circumference = 2 * Math.PI * radius;
@@ -191,24 +179,24 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         </button>
       </div>
 
-      {/* Top Hero Banner connecting the 3 pillars */}
+      {/* Top Hero Banner — Diet First */}
       <section className="relative overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-xl sm:p-8">
         <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-500/20 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-indigo-500/20 blur-3xl" />
+        <div className="pointer-events-none absolute -bottom-24 left-1/3 h-64 w-64 rounded-full bg-amber-500/15 blur-3xl" />
 
         <div className="relative flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
           <div className="max-w-xl space-y-3">
             <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-emerald-300">
               <Sparkles className="h-3.5 w-3.5" />
-              3 Vertentes Integradas · Foto + Dieta + Treino
+              Foco em Nutrição · Dieta Calculada + Treino Recomendado
             </div>
             <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">
-              Olá, {profile.name}! Seu plano de{' '}
-              <span className="text-emerald-400">{goalInfo.shortLabel}</span> está sincronizado.
+              Olá, {profile.name}! Sua dieta de{' '}
+              <span className="text-emerald-400">{goalInfo.shortLabel}</span> está pronta.
             </h1>
             <p className="text-sm leading-relaxed text-slate-300">
-              {goalInfo.tagline} Fotografe pratos, digite em texto natural ou leia códigos de barras para alinhar sua energia ao treino de{' '}
-              <strong className="text-white">{trainingPlan.splitName}</strong>.
+              {goalInfo.tagline} Registre refeições por foto, texto ou código de barras e acompanhe o estilo de treino recomendado (
+              <strong className="text-white">{trainingPlan.styleName}</strong>) para potencializar sua dieta.
             </p>
 
             {/* Quick Goal Switcher */}
@@ -310,7 +298,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         </section>
       )}
 
-      {/* Main 3-Column Bento Grid: Calories Ring + Macros + Hydration & Workout */}
+      {/* Main Bento Grid: Calories Ring + Macros + Diet-Linked Training Recommendation & Hydration */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Daily Calorie Ring + Macros */}
         <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
@@ -390,7 +378,9 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               })}
 
               <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-2.5 text-xs">
-                <span className="text-slate-500">Consumido ({formatDateFriendly(selectedDateKey)})</span>
+                <span className="text-slate-500">
+                  Consumido ({formatDateFriendly(selectedDateKey)})
+                </span>
                 <span className="font-bold text-slate-900">
                   {todayTotals.calories} kcal ({kcalPct}%)
                 </span>
@@ -399,7 +389,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Workout Card + Hydration */}
+        {/* Right Column: Diet-Linked Training Recommendation + Hydration */}
         <div className="flex flex-col gap-5 lg:col-span-5">
           <div className="flex-1 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-2">
@@ -409,51 +399,46 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    Treino ({todaysWorkout.dayLabel})
+                    Treino Ideal para esta Dieta
                   </h2>
-                  <p className="text-xs text-slate-500">{trainingPlan.styleName}</p>
+                  <p className="text-xs text-slate-500">Recomendação sincronizada ao objetivo</p>
                 </div>
               </div>
               <button
                 onClick={() => onNavigate('training')}
                 className="text-xs font-semibold text-indigo-600 hover:underline"
               >
-                Anotar cargas →
+                Ver guia →
               </button>
             </div>
 
             <div className="mt-4 rounded-2xl border border-indigo-100 bg-indigo-50/50 p-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <p className="text-sm font-bold text-slate-900">{todaysWorkout.title}</p>
-                  <p className="mt-0.5 text-xs text-slate-600">{todaysWorkout.focus}</p>
+                  <p className="text-sm font-bold text-slate-900">{trainingPlan.styleName}</p>
+                  <p className="mt-0.5 text-xs text-slate-600">
+                    Divisão sugerida: <strong>{trainingPlan.splitName}</strong> ({profile.trainingDaysPerWeek}x/sem)
+                  </p>
                 </div>
-                {todaysWorkout.estimatedKcalBurn > 0 && (
-                  <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-xs">
-                    <Flame className="h-3.5 w-3.5 text-amber-500" />
-                    ~{todaysWorkout.estimatedKcalBurn} kcal
-                  </span>
-                )}
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-2.5 py-1 text-xs font-bold text-indigo-700 shadow-xs">
+                  <Flame className="h-3.5 w-3.5 text-amber-500" />
+                  ~{trainingPlan.weeklyBurnEstimate} kcal/sem
+                </span>
               </div>
 
-              <p className="mt-3 flex items-start gap-1.5 text-xs text-indigo-900/80">
+              <p className="mt-3 flex items-start gap-1.5 text-xs leading-relaxed text-indigo-900/85">
                 <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-indigo-600" />
-                <span>{todaysWorkout.nutritionWindowTip}</span>
+                <span>{trainingPlan.nutritionSynergy}</span>
               </p>
 
-              {todaysWorkout.type !== 'rest' && (
-                <button
-                  onClick={() => onToggleWorkout(todaysWorkout.id)}
-                  className={`mt-4 flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition ${
-                    isTodayWorkoutDone
-                      ? 'bg-emerald-600 text-white shadow-sm'
-                      : 'bg-indigo-600 text-white hover:bg-indigo-700'
-                  }`}
-                >
-                  <CheckCircle2 className="h-4 w-4" />
-                  {isTodayWorkoutDone ? 'Treino Concluído!' : 'Marcar Treino como Concluído'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={() => onNavigate('training')}
+                className="mt-4 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white transition hover:bg-indigo-700"
+              >
+                Explorar recomendação & integração
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
 
@@ -506,14 +491,14 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="rounded-full bg-emerald-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-emerald-800">
-              Vertente 1
+              Registro
             </span>
             <Camera className="h-5 w-5 text-emerald-600" />
           </div>
           <div className="mt-4">
             <h3 className="text-base font-bold text-slate-900">Foto, Texto, TACO & Barras</h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              4 formas rápidas de registrar qualquer refeição e salvar seus pratos favoritos.
+              4 formas rápidas de calcular calorias de qualquer refeição e salvar pratos favoritos.
             </p>
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 transition-all group-hover:gap-2">
@@ -527,7 +512,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="rounded-full bg-amber-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-amber-800">
-              Vertente 2
+              Núcleo Nutricional
             </span>
             <Utensils className="h-5 w-5 text-amber-600" />
           </div>
@@ -548,18 +533,18 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         >
           <div className="flex items-center justify-between">
             <span className="rounded-full bg-indigo-100 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-indigo-800">
-              Vertente 3
+              Recomendação
             </span>
             <Dumbbell className="h-5 w-5 text-indigo-600" />
           </div>
           <div className="mt-4">
-            <h3 className="text-base font-bold text-slate-900">Treino & Progressão de Carga</h3>
+            <h3 className="text-base font-bold text-slate-900">Treino Recomendado</h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              {trainingPlan.splitName} ({profile.trainingDaysPerWeek}x/sem) com registro de séries e kg.
+              Estilo e cardio ideais para sua dieta atual, pronto para integrar com seu app de treino.
             </p>
           </div>
           <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-indigo-700 transition-all group-hover:gap-2">
-            Abrir ficha e cargas <ArrowRight className="h-3.5 w-3.5" />
+            Ver recomendações <ArrowRight className="h-3.5 w-3.5" />
           </span>
         </button>
       </section>

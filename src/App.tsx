@@ -31,7 +31,7 @@ const NAV_ITEMS: {
     id: 'overview',
     label: 'Visão Geral',
     shortLabel: 'Hoje',
-    subtitle: '3 Vertentes Unidas',
+    subtitle: 'Painel da Dieta',
     icon: <LayoutDashboard className="h-5 w-5" />,
     activeColor: 'bg-slate-900 text-white shadow-md',
   },
@@ -47,15 +47,15 @@ const NAV_ITEMS: {
     id: 'diet',
     label: 'Dieta Calculada',
     shortLabel: 'Dieta',
-    subtitle: 'Macros & Metas',
+    subtitle: 'Macros & Cardápio',
     icon: <Utensils className="h-5 w-5" />,
     activeColor: 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20',
   },
   {
     id: 'training',
-    label: 'Treino & Cargas',
+    label: 'Treino Ideal',
     shortLabel: 'Treino',
-    subtitle: 'Ficha · kg · PRs',
+    subtitle: 'Relação com Dieta',
     icon: <Dumbbell className="h-5 w-5" />,
     activeColor: 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20',
   },
@@ -63,7 +63,7 @@ const NAV_ITEMS: {
     id: 'progress',
     label: 'Evolução',
     shortLabel: 'Gráficos',
-    subtitle: 'Histórico & Peso',
+    subtitle: 'Calorias & Peso',
     icon: <TrendingUp className="h-5 w-5" />,
     activeColor: 'bg-sky-600 text-white shadow-md shadow-sky-600/20',
   },
@@ -93,10 +93,6 @@ export default function App() {
     weightHistory,
     logWeightEntry,
     removeWeightEntry,
-    workoutLoads,
-    saveExerciseSets,
-    completedWorkouts,
-    toggleWorkoutDay,
     waterCupsToday,
     updateWaterCups,
     isTrainingDay,
@@ -141,7 +137,7 @@ export default function App() {
               Dieta Calculada
             </span>
             <span className="block text-[11px] font-semibold text-slate-400">
-              Foto · Nutrição · Treino
+              Nutrição Inteligente & Guia
             </span>
           </div>
         </div>
@@ -273,8 +269,6 @@ export default function App() {
             onToggleTrainingDay={setIsTrainingDay}
             waterCupsToday={waterCupsToday}
             onUpdateWater={updateWaterCups}
-            completedWorkouts={completedWorkouts}
-            onToggleWorkout={toggleWorkoutDay}
             onRemoveMeal={removeMealLog}
             onNavigate={setActiveTab}
           />
@@ -316,11 +310,7 @@ export default function App() {
             onUpdateProfile={updateProfile}
             dietPlan={dietPlan}
             trainingPlan={trainingPlan}
-            todayKey={todayKey}
-            workoutLoads={workoutLoads}
-            onSaveExerciseSets={saveExerciseSets}
-            completedWorkouts={completedWorkouts}
-            onToggleWorkout={toggleWorkoutDay}
+            onNavigateToDiet={() => setActiveTab('diet')}
           />
         )}
 
@@ -331,7 +321,6 @@ export default function App() {
             todayKey={todayKey}
             meals={meals}
             weightHistory={weightHistory}
-            workoutLoads={workoutLoads}
             onLogWeight={logWeightEntry}
             onRemoveWeight={removeWeightEntry}
             onOpenDateInOverview={(dk) => {

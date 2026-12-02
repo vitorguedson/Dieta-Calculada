@@ -4,20 +4,13 @@ import {
   Scale,
   Flame,
   Calendar,
-  Award,
   Plus,
   Trash2,
-  Dumbbell,
+  Utensils,
   CheckCircle2,
   ArrowRight,
 } from 'lucide-react';
-import {
-  DietPlan,
-  MealLog,
-  UserProfile,
-  WeightEntry,
-  WorkoutLoadsMap,
-} from '../types';
+import { DietPlan, MealLog, UserProfile, WeightEntry } from '../types';
 import { shiftDateKey } from '../hooks/useAppState';
 
 interface ProgressAnalyticsViewProps {
@@ -26,7 +19,6 @@ interface ProgressAnalyticsViewProps {
   todayKey: string;
   meals: MealLog[];
   weightHistory: WeightEntry[];
-  workoutLoads: WorkoutLoadsMap;
   onLogWeight: (weightKg: number, note?: string, dateKey?: string) => void;
   onRemoveWeight: (dateKey: string) => void;
   onOpenDateInOverview: (dateKey: string) => void;
@@ -38,7 +30,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   todayKey,
   meals,
   weightHistory,
-  workoutLoads,
   onLogWeight,
   onRemoveWeight,
   onOpenDateInOverview,
@@ -49,14 +40,24 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   const [weightNote, setWeightNote] = useState<string>('');
   const [weightSavedMsg, setWeightSavedMsg] = useState(false);
 
-  // Build day-by-day calorie dataset for the selected range (7 or 30 days)
   const dailySeries = useMemo(() => {
-    const byDate = new Map<string, { calories: number; proteinG: number; count: number }>();
+    const byDate = new Map<
+      string,
+      { calories: number; proteinG: number; carbsG: number; fatG: number; count: number }
+    >();
     for (const meal of meals) {
-      const curr = byDate.get(meal.dateKey) || { calories: 0, proteinG: 0, count: 0 };
+      const curr = byDate.get(meal.dateKey) || {
+        calories: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatG: 0,
+        count: 0,
+      };
       byDate.set(meal.dateKey, {
         calories: curr.calories + meal.totalCalories,
         proteinG: curr.proteinG + meal.totalProteinG,
+        carbsG: curr.carbsG + meal.totalCarbsG,
+        fatG: curr.fatG + meal.totalFatG,
         count: curr.count + 1,
       });
     }
@@ -66,13 +67,21 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
       shortLabel: string;
       calories: number;
       proteinG: number;
+      carbsG: number;
+      fatG: number;
       mealCount: number;
       onTarget: boolean;
     }[] = [];
 
     for (let i = rangeDays - 1; i >= 0; i--) {
       const dk = shiftDateKey(todayKey, -i);
-      const stats = byDate.get(dk) || { calories: 0, proteinG: 0, count: 0 };
+      const stats = byDate.get(dk) || {
+        calories: 0,
+        proteinG: 0,
+        carbsG: 0,
+        fatG: 0,
+        count: 0,
+      };
       const [, m, d] = dk.split('-');
       const withinTolerance =
         stats.calories > 0 &&
@@ -83,6 +92,8 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         shortLabel: `${d}/${m}`,
         calories: Math.round(stats.calories),
         proteinG: Math.round(stats.proteinG),
+        carbsG: Math.round(stats.carbsG),
+        fatG: Math.round(stats.fatG),
         mealCount: stats.count,
         onTarget: withinTolerance,
       });
@@ -95,11 +106,23 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
     loggedDays.length > 0
       ? Math.round(loggedDays.reduce((acc, d) => acc + d.calories, 0) / loggedDays.length)
       : 0;
+  const avgProtein =
+    loggedDays.length > 0
+      ? Math.round(loggedDays.reduce((acc, d) => acc + d.proteinG, 0) / loggedDays.length)
+      : 0;
+  const avgCarbs =
+    loggedDays.length > 0
+      ? Math.round(loggedDays.reduce((acc, d) => acc + d.carbsG, 0) / loggedDays.length)
+      : 0;
+  const avgFat =
+    loggedDays.length > 0
+      ? Math.round(loggedDays.reduce((acc, d) => acc + d.fatG, 0) / loggedDays.length)
+      : 0;
+
   const onTargetCount = dailySeries.filter((d) => d.onTarget).length;
   const adherencePct =
     loggedDays.length > 0 ? Math.round((onTargetCount / loggedDays.length) * 100) : 0;
 
-  // Consecutive streak ending today or yesterday
   const streakDays = useMemo(() => {
     const datesWithMeals = new Set(meals.map((m) => m.dateKey));
     let streak = 0;
@@ -111,7 +134,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
     return streak;
   }, [meals, todayKey]);
 
-  // Weight evolution calculations
   const sortedWeights = useMemo(
     () => [...weightHistory].sort((a, b) => a.dateKey.localeCompare(b.dateKey)),
     [weightHistory]
@@ -124,30 +146,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         )
       : 0;
 
-  // Exercise PR summary
-  const exercisePrs = useMemo(() => {
-    return Object.entries(workoutLoads)
-      .map(([key, entries]) => {
-        const best = entries.reduce((max, e) => Math.max(max, e.maxWeightKg), 0);
-        const latest = entries[entries.length - 1];
-        const first = entries[0];
-        const gain = entries.length >= 2 ? Number((latest.maxWeightKg - first.maxWeightKg).toFixed(1)) : 0;
-        return {
-          key,
-          label: key
-            .split('-')
-            .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
-            .join(' '),
-          bestKg: best,
-          sessions: entries.length,
-          latestDate: latest?.dateKey || '',
-          gain,
-        };
-      })
-      .filter((e) => e.bestKg > 0)
-      .sort((a, b) => b.bestKg - a.bestKg);
-  }, [workoutLoads]);
-
   const handleWeightSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const numeric = Number(weightInput.replace(',', '.'));
@@ -158,7 +156,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
     setTimeout(() => setWeightSavedMsg(false), 3000);
   };
 
-  // Calorie bar chart scale
   const maxCalChart = Math.max(
     dietPlan.targetCalories * 1.25,
     ...dailySeries.map((d) => d.calories),
@@ -166,7 +163,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   );
   const targetLinePct = Math.min(95, Math.round((dietPlan.targetCalories / maxCalChart) * 100));
 
-  // Weight SVG line chart path
   const weightChartData = useMemo(() => {
     if (sortedWeights.length === 0) return null;
     const minW = Math.min(...sortedWeights.map((w) => w.weightKg)) - 1.5;
@@ -187,8 +183,35 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
     });
 
     const polyline = points.map((p) => `${p.x},${p.y}`).join(' ');
-    return { points, polyline, width, height, minW, maxW };
+    return { points, polyline, width, height };
   }, [sortedWeights]);
+
+  const macroAvgCards = [
+    {
+      label: 'Proteína média',
+      avg: avgProtein,
+      target: dietPlan.proteinG,
+      bar: 'bg-emerald-500',
+      track: 'bg-emerald-100',
+      text: 'text-emerald-700',
+    },
+    {
+      label: 'Carboidrato médio',
+      avg: avgCarbs,
+      target: dietPlan.carbsG,
+      bar: 'bg-amber-500',
+      track: 'bg-amber-100',
+      text: 'text-amber-700',
+    },
+    {
+      label: 'Gordura média',
+      avg: avgFat,
+      target: dietPlan.fatG,
+      bar: 'bg-violet-500',
+      track: 'bg-violet-100',
+      text: 'text-violet-700',
+    },
+  ];
 
   return (
     <div className="space-y-6">
@@ -197,13 +220,13 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800">
             <TrendingUp className="h-3.5 w-3.5" />
-            Histórico & Evolução Corporal
+            Histórico Nutricional & Evolução Corporal
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">
-            Gráficos de Calorias, Peso & Constância
+            Gráficos da Dieta, Peso & Constância
           </h1>
           <p className="text-sm text-slate-500">
-            Acompanhe sua aderência nos últimos dias e atualize seu peso corporal para recalcular automaticamente TMB, GET e macros.
+            Acompanhe sua aderência calórica, média de macros e atualize seu peso corporal para recalcular automaticamente TMB, GET e metas.
           </p>
         </div>
 
@@ -282,7 +305,7 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
               Calorias Consumidas vs. Meta ({rangeDays} dias)
             </h2>
             <p className="text-xs text-slate-500">
-              Clique em qualquer barra para abrir aquele dia na Visão Geral.
+              Clique em qualquer barra para abrir o diário alimentar daquele dia.
             </p>
           </div>
           <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
@@ -299,7 +322,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         </div>
 
         <div className="relative mt-6 h-56 w-full pt-4">
-          {/* Dashed Target Reference Line */}
           <div
             className="pointer-events-none absolute inset-x-0 z-10 border-t-2 border-dashed border-slate-400/70"
             style={{ bottom: `${targetLinePct}%` }}
@@ -350,23 +372,20 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         </div>
       </section>
 
-      {/* Weight Evolution + Workout PRs */}
+      {/* Weight Evolution + Nutritional Macro Averages */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Weight Tracker + SVG Line Chart */}
         <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
-          <div className="flex items-center justify-between gap-2">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                <Scale className="h-5 w-5 text-sky-600" />
-                Evolução do Peso Corporal
-              </h2>
-              <p className="text-xs text-slate-500">
-                Ao atualizar seu peso de hoje, sua dieta (TMB, GET e macros) é recalculada automaticamente!
-              </p>
-            </div>
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Scale className="h-5 w-5 text-sky-600" />
+              Evolução do Peso Corporal
+            </h2>
+            <p className="text-xs text-slate-500">
+              Ao atualizar seu peso de hoje, sua dieta (TMB, GET e macros) é recalculada automaticamente!
+            </p>
           </div>
 
-          {/* Quick Weight Entry Form */}
           <form onSubmit={handleWeightSubmit} className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-12">
             <div className="sm:col-span-3">
               <label className="mb-1 block text-[11px] font-semibold text-slate-500">Peso (kg)</label>
@@ -418,7 +437,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
             </p>
           )}
 
-          {/* SVG Line Chart */}
           {weightChartData && (
             <div className="mt-5 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
               <svg
@@ -460,7 +478,6 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
             </div>
           )}
 
-          {/* Recent Weight Entries List */}
           <div className="mt-4 max-h-44 space-y-1.5 overflow-y-auto pr-1">
             {[...sortedWeights].reverse().map((w) => (
               <div
@@ -491,63 +508,51 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
           </div>
         </section>
 
-        {/* Workout Load PRs Summary */}
+        {/* Macro Averages & Recent Diary History */}
         <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-                <Dumbbell className="h-5 w-5 text-indigo-600" />
-                Recordes de Carga (PRs)
-              </h2>
-              <p className="text-xs text-slate-500">
-                Cargas máximas anotadas nos seus treinos.
-              </p>
-            </div>
-            <Award className="h-5 w-5 text-amber-500" />
+          <div>
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+              <Utensils className="h-5 w-5 text-amber-500" />
+              Média de Macros ({rangeDays} dias)
+            </h2>
+            <p className="text-xs text-slate-500">
+              Comparação da sua média diária consumida contra as metas da dieta.
+            </p>
           </div>
 
-          {exercisePrs.length === 0 ? (
-            <div className="mt-6 flex flex-col items-center justify-center rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-5 py-10 text-center">
-              <Dumbbell className="h-8 w-8 text-indigo-300" />
-              <p className="mt-3 text-xs font-bold text-slate-700">
-                Nenhuma carga registrada ainda
-              </p>
-              <p className="mt-1 text-[11px] text-slate-500">
-                Vá na aba <strong>Estilo de Treino</strong> e anote o peso (kg) e repetições das séries para acompanhar sua evolução aqui.
-              </p>
-            </div>
-          ) : (
-            <div className="mt-4 space-y-2.5">
-              {exercisePrs.slice(0, 8).map((item) => (
-                <div
-                  key={item.key}
-                  className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-slate-50/70 px-3.5 py-2.5"
-                >
-                  <div className="min-w-0 pr-2">
-                    <p className="truncate text-xs font-bold text-slate-900">{item.label}</p>
-                    <p className="text-[11px] text-slate-500">
-                      {item.sessions} sessão(ões) · último: {item.latestDate}
-                    </p>
+          <div className="mt-5 space-y-4">
+            {macroAvgCards.map((m) => {
+              const pct = m.target > 0 ? Math.min(100, Math.round((m.avg / m.target) * 100)) : 0;
+              return (
+                <div key={m.label} className="space-y-1.5">
+                  <div className="flex items-baseline justify-between text-xs">
+                    <span className="font-bold text-slate-700">{m.label}</span>
+                    <span className="text-slate-500">
+                      <strong className={m.text}>{m.avg}g</strong> / {m.target}g ({pct}%)
+                    </span>
                   </div>
-                  <div className="shrink-0 text-right">
-                    <p className="text-sm font-extrabold text-indigo-700">{item.bestKg} kg</p>
-                    {item.gain > 0 && (
-                      <p className="text-[10px] font-bold text-emerald-600">+{item.gain} kg</p>
-                    )}
+                  <div className={`h-2.5 w-full overflow-hidden rounded-full ${m.track}`}>
+                    <div
+                      className={`h-full rounded-full ${m.bar} transition-all duration-500`}
+                      style={{ width: `${pct}%` }}
+                    />
                   </div>
                 </div>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
 
-          {/* Recent logged dates shortcut */}
-          {loggedDays.length > 0 && (
-            <div className="mt-6 border-t border-slate-100 pt-4">
-              <p className="text-xs font-bold text-slate-700">Dias recentes com diário</p>
-              <div className="mt-2 flex flex-wrap gap-1.5">
+          <div className="mt-6 border-t border-slate-100 pt-4">
+            <p className="text-xs font-bold text-slate-700">Dias recentes com diário</p>
+            {loggedDays.length === 0 ? (
+              <p className="mt-2 text-xs text-slate-400">
+                Registre refeições para ver o histórico de dias aqui.
+              </p>
+            ) : (
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
                 {[...loggedDays]
                   .reverse()
-                  .slice(0, 6)
+                  .slice(0, 8)
                   .map((d) => (
                     <button
                       key={d.dateKey}
@@ -560,8 +565,8 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
                     </button>
                   ))}
               </div>
-            </div>
-          )}
+            )}
+          </div>
         </section>
       </div>
     </div>
