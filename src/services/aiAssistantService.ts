@@ -10,6 +10,7 @@ import {
 import { GOAL_META } from '../engine/nutritionEngine';
 import { DailyBudgetGuidance } from '../engine/dietRecommendationEngine';
 import { parseNaturalMealTextLocally } from '../engine/naturalTextParser';
+import { buildTacoGroundingContext } from '../data/tacoDatabase';
 import { recalculateMealTotals } from './geminiFoodAnalyzer';
 
 export interface AssistantChatMessage {
@@ -51,7 +52,7 @@ function inferMealTypeFromMessage(text: string): MealType {
   return 'snack';
 }
 
-function buildSystemPrompt(ctx: AssistantContext): string {
+function buildSystemPrompt(ctx: AssistantContext, userText: string): string {
   const goalInfo = GOAL_META[ctx.profile.goal];
   const g = ctx.guidance;
   const eatenSummary =
@@ -64,8 +65,10 @@ function buildSystemPrompt(ctx: AssistantContext): string {
     .map((r) => r.name)
     .join(', ');
 
+  const tacoGrounding = buildTacoGroundingContext(userText, 6);
+
   return [
-    'Você é o Assistente de Dieta do aplicativo Dieta Calculada (base científica: Tabela TACO, ISSN, OMS e Classificação NOVA).',
+    'Você é o Assistente de Dieta do aplicativo Dieta Calculada (base científica oficial: Tabela TACO NEPA/UNICAMP 4ª ed. com 597 alimentos, ISSN, OMS e Classificação NOVA).',
     'Responda sempre em Português do Brasil de forma objetiva, prática e encorajadora (máximo 2 parágrafos curtos ou lista objetiva).',
     `Usuário: ${ctx.profile.name}, ${ctx.profile.weightKg}kg, objetivo=${goalInfo.label}.`,
     `Saldo de hoje: consumiu ${g.consumedCalories} kcal de ${g.targetCalories} kcal (restam ${g.remainingCalories} kcal).`,
@@ -73,7 +76,8 @@ function buildSystemPrompt(ctx: AssistantContext): string {
     `Micronutrientes hoje (OMS/DRI): Fibras ${g.consumedFiberG}/${g.targetFiberG}g | Sódio ${g.consumedSodiumMg}/${g.maxSodiumMg}mg | Açúcar ${g.consumedSugarG}/${g.maxSugarG}g | In Natura ${g.inNaturaPct}%.`,
     `Já comeu hoje: ${eatenSummary}.`,
     habitNames ? `Alimentos que o usuário costuma comer: ${habitNames}.` : '',
-    'Quando o usuário perguntar o que comer ou evitar, sugira alimentos brasileiros concretos com porção em gramas que caibam no saldo calórico e macro restante.',
+    tacoGrounding,
+    'Quando o usuário perguntar o que comer ou evitar, sugira alimentos brasileiros concretos com porção em gramas baseados na TACO que caibam no saldo calórico e macro restante.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -190,7 +194,7 @@ export async function sendDietAssistantMessage(
   }
 
   const status = getActiveProviderStatus(ctx.aiConfig);
-  const systemPrompt = buildSystemPrompt(ctx);
+  const systemPrompt = buildSystemPrompt(ctx, cleanText);
   const recentHistory = history.slice(-6).map((m) => ({
     role: m.role,
     content: m.text,

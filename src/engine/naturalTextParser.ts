@@ -1,4 +1,10 @@
-import { TACO_FOODS, TacoFood, normalizeText, tacoToFoodItem } from '../data/tacoDatabase';
+import {
+  TACO_FOODS,
+  TacoFood,
+  normalizeText,
+  searchTacoFoods,
+  tacoToFoodItem,
+} from '../data/tacoDatabase';
 import { FoodItem } from '../types';
 
 const NUMBER_WORDS: Record<string, number> = {
@@ -14,17 +20,28 @@ const NUMBER_WORDS: Record<string, number> = {
   meia: 0.5,
 };
 
+function stripQuantityWords(clause: string): string {
+  return normalizeText(clause)
+    .replace(/\b\d+(?:[.,]\d+)?\s*(g|gr|grama|gramas|ml|kg|l)?\b/g, ' ')
+    .replace(
+      /\b(um|uma|dois|duas|tres|quatro|cinco|seis|meio|meia|colher|colheres|sopa|cha|concha|conchas|fatia|fatias|xicara|xicaras|scoop|scoops|file|files|pote|potes|copo|copos|unidade|unidades|fio|fios|prato|porcao|media|medio|grande|pequena|pequeno|de|da|do)\b/g,
+      ' '
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 function findBestTacoMatch(clause: string): TacoFood | null {
   const norm = normalizeText(clause);
   let bestFood: TacoFood | null = null;
   let bestScore = 0;
 
+  // 1) Fast exact/substring check against everyday Brazilian aliases
   for (const food of TACO_FOODS) {
-    const candidates = [normalizeText(food.name), ...food.aliases.map(normalizeText)];
-    for (const alias of candidates) {
-      if (norm.includes(alias)) {
-        // Longer exact phrase matches win (e.g. "arroz integral" beats "arroz")
-        const score = alias.length + 10;
+    for (const alias of food.aliases) {
+      const normAlias = normalizeText(alias);
+      if (normAlias && norm.includes(normAlias)) {
+        const score = normAlias.length + (food.isEverydayPopular ? 20 : 10);
         if (score > bestScore) {
           bestScore = score;
           bestFood = food;
@@ -32,21 +49,27 @@ function findBestTacoMatch(clause: string): TacoFood | null {
       }
     }
   }
+  if (bestFood) return bestFood;
 
-  return bestFood;
+  // 2) Full 597-food NEPA/UNICAMP official TACO token search
+  const foodQuery = stripQuantityWords(clause);
+  if (foodQuery.length < 3) return null;
+  const matches = searchTacoFoods(foodQuery, 'Todos', 1);
+  return matches[0] || null;
 }
 
 function extractQuantityGrams(clause: string, food: TacoFood): { grams: number; label: string } {
   const norm = normalizeText(clause);
 
-  // Explicit grams or ml: "150g", "150 g", "200ml"
   const gramMatch = norm.match(/(\d+(?:[.,]\d+)?)\s*(g|gr|grama|gramas|ml)\b/);
   if (gramMatch) {
     const grams = Math.max(5, Math.round(Number(gramMatch[1].replace(',', '.'))));
-    return { grams, label: `${grams}g (texto)` };
+    return {
+      grams,
+      label: `${grams}g (${food.tacoId ? `TACO #${food.tacoId}` : 'texto'})`,
+    };
   }
 
-  // Unit-based expressions: "4 colheres", "2 ovos", "1 concha", "2 fatias", "1 scoop", "meia xicara"
   const unitRegex =
     /(?:(\d+(?:[.,]\d+)?)|\b(um|uma|dois|duas|tres|quatro|cinco|seis|meio|meia)\b)\s*(colher(?:es)?(?:\s+de\s+sopa)?|concha(?:s)?|fatia(?:s)?|xicara(?:s)?|scoop(?:s)?|file(?:s)?|pote(?:s)?|copo(?:s)?|unidade(?:s)?|fio(?:s)?)?/;
   const match = norm.match(unitRegex);
@@ -93,7 +116,6 @@ function extractQuantityGrams(clause: string, food: TacoFood): { grams: number; 
       return { grams, label: `${qty} pote(s) (~${grams}g)` };
     }
 
-    // Bare number before food name, e.g. "3 ovos", "2 bananas", "1 pao frances"
     const unitWeight = u.unidade || u.fatia || u.file || food.defaultPortionGrams;
     const grams = Math.round(qty * unitWeight);
     return { grams, label: `${qty}× (~${grams}g)` };
@@ -106,7 +128,6 @@ function extractQuantityGrams(clause: string, food: TacoFood): { grams: number; 
 }
 
 export function parseNaturalMealTextLocally(text: string): FoodItem[] {
-  // Split natural Brazilian Portuguese meal descriptions into individual clauses
   const cleaned = text
     .replace(/^(almocei|jantei|comi|tomei|lanchei|cafe da manha|pos treino|pre treino)[:\s-]*/i, '')
     .trim();
@@ -122,7 +143,6 @@ export function parseNaturalMealTextLocally(text: string): FoodItem[] {
   for (const clause of clauses) {
     const matched = findBestTacoMatch(clause);
     if (!matched) continue;
-    // Allow duplicates only if distinct clauses, avoid double-matching exact same food from overlapping words
     const key = `${matched.id}-${clause}`;
     if (seenIds.has(key)) continue;
     seenIds.add(key);

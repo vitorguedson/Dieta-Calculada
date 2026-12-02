@@ -37,7 +37,13 @@ import {
   recalculateMealTotals,
 } from '../services/geminiFoodAnalyzer';
 import { GOAL_META } from '../engine/nutritionEngine';
-import { TACO_FOODS, searchTacoFoods, tacoToFoodItem } from '../data/tacoDatabase';
+import {
+  OFFICIAL_TACO_COUNT,
+  TACO_CATEGORIES,
+  TACO_FOODS,
+  searchTacoFoods,
+  tacoToFoodItem,
+} from '../data/tacoDatabase';
 import {
   SAMPLE_BARCODES,
   lookupOpenFoodFactsBarcode,
@@ -79,17 +85,6 @@ const TEXT_QUICK_EXAMPLES = [
   'Almocei 150g de frango grelhado, 4 colheres de arroz branco, 1 concha de feijão e salada com 1 fio de azeite',
   '3 ovos mexidos, 2 fatias de pão integral, 1 banana e 1 scoop de whey',
   '150g de patinho moído, 150g de batata doce e 1 xícara de brócolis',
-];
-
-const TACO_CATEGORIES = [
-  'Todos',
-  'Proteínas',
-  'Carboidratos',
-  'Leguminosas',
-  'Frutas',
-  'Vegetais',
-  'Laticínios & Suplementos',
-  'Gorduras Boas',
 ];
 
 const SOURCE_LABELS: Record<MealAnalysisResult['source'], string> = {
@@ -704,7 +699,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                 {/* TACO Search */}
                 <div>
                   <label className="mb-1.5 block text-xs font-bold text-slate-700">
-                    Busca Rápida — Tabela TACO Brasileira ({TACO_FOODS.length} alimentos)
+                    Tabela TACO Oficial (NEPA/UNICAMP · {OFFICIAL_TACO_COUNT} alimentos + Fit)
                   </label>
                   <div className="relative">
                     <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-slate-400" />
@@ -712,7 +707,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       type="text"
                       value={tacoQuery}
                       onChange={(e) => setTacoQuery(e.target.value)}
-                      placeholder="Buscar frango, arroz, feijão, whey, tapioca, ovo..."
+                      placeholder="Buscar qualquer alimento brasileiro (frango, açaí, couve, feijão, tapioca...)"
                       className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
                     />
                   </div>
@@ -742,16 +737,33 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       const previewP = Number(
                         ((food.proteinPer100g * food.defaultPortionGrams) / 100).toFixed(1)
                       );
+                      const previewFib = Number(
+                        ((food.fiberPer100g * food.defaultPortionGrams) / 100).toFixed(1)
+                      );
                       return (
                         <div
                           key={food.id}
                           className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
                         >
                           <div className="min-w-0">
-                            <p className="truncate text-xs font-bold text-slate-900">{food.name}</p>
+                            <div className="flex items-center gap-1.5">
+                              <p className="truncate text-xs font-bold text-slate-900">{food.name}</p>
+                              <span
+                                className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-extrabold ${
+                                  food.novaGroup <= 2
+                                    ? 'bg-emerald-100 text-emerald-800'
+                                    : food.novaGroup === 3
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-rose-100 text-rose-800'
+                                }`}
+                              >
+                                NOVA {food.novaGroup}
+                              </span>
+                            </div>
                             <p className="text-[11px] text-slate-500">
                               {food.defaultPortionLabel} · <strong>{previewKcal} kcal</strong> · P{' '}
-                              {previewP}g
+                              {previewP}g · Fib {previewFib}g
+                              {food.tacoId ? ` · TACO #${food.tacoId}` : ''}
                             </p>
                           </div>
                           <button

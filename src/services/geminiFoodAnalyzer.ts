@@ -3,6 +3,7 @@ import { DietPlan, FoodItem, MealAnalysisResult, UserProfile } from '../types';
 import { GOAL_META } from '../engine/nutritionEngine';
 import { aiMealResponseSchema } from '../schemas/appSchemas';
 import { parseNaturalMealTextLocally } from '../engine/naturalTextParser';
+import { buildTacoGroundingContext } from '../data/tacoDatabase';
 
 export interface AnalysisContext {
   profile: UserProfile;
@@ -369,12 +370,15 @@ export async function analyzePlatePhoto(
   const goalInfo = GOAL_META[ctx.profile.goal];
   const remainingKcal = Math.max(0, ctx.diet.targetCalories - ctx.consumedTodayKcal);
 
+  const tacoGrounding = userHint?.trim() ? buildTacoGroundingContext(userHint, 6) : '';
+
   const prompt = [
-    'Você é um nutricionista esportivo brasileiro especialista em análise visual de refeições (base TACO).',
-    'Analise cuidadosamente a foto do prato enviada e identifique cada alimento visível, estimando a porção em gramas, calorias (kcal), proteínas (g), carboidratos (g) e gorduras (g).',
+    'Você é um nutricionista esportivo brasileiro especialista em análise visual de refeições baseado oficialmente na Tabela TACO (NEPA/UNICAMP 4ª ed.).',
+    'Analise cuidadosamente a foto do prato enviada e identifique cada alimento visível, estimando a porção em gramas, calorias (kcal), proteínas (g), carboidratos (g), gorduras (g), fibras (g) e sódio (mg).',
     `Contexto do usuário: objetivo=${goalInfo.label}, meta diária=${ctx.diet.targetCalories} kcal (P:${ctx.diet.proteinG}g, C:${ctx.diet.carbsG}g, G:${ctx.diet.fatG}g), calorias restantes hoje=${remainingKcal} kcal.`,
     userHint?.trim() ? `Observação do usuário sobre o prato: "${userHint.trim()}".` : '',
-    'Responda estritamente em JSON válido seguindo o schema solicitado, em Português do Brasil. No campo aiFeedback, dê uma recomendação prática e objetiva conectando este prato ao objetivo e ao treino do usuário.',
+    tacoGrounding,
+    'Responda estritamente em JSON válido seguindo o schema solicitado, em Português do Brasil. No campo aiFeedback, dê uma recomendação prática e objetiva conectando este prato ao objetivo e à dieta do usuário.',
   ]
     .filter(Boolean)
     .join('\n');
@@ -442,13 +446,18 @@ export async function analyzeNaturalTextMeal(
   const goalInfo = GOAL_META[ctx.profile.goal];
   const remainingKcal = Math.max(0, ctx.diet.targetCalories - ctx.consumedTodayKcal);
 
+  const tacoGrounding = buildTacoGroundingContext(cleanedText, 8);
+
   const prompt = [
-    'Você é um nutricionista esportivo brasileiro especialista na tabela TACO.',
+    'Você é um nutricionista esportivo brasileiro especialista na Tabela TACO (NEPA/UNICAMP 4ª ed.).',
     `O usuário descreveu sua refeição em texto livre: "${cleanedText}".`,
-    'Separe cada alimento mencionado, converta medidas caseiras brasileiras (colher, concha, fatia, scoop, unidade) para gramas e calcule calorias, proteínas, carboidratos e gorduras.',
+    'Separe cada alimento mencionado, converta medidas caseiras brasileiras (colher, concha, fatia, scoop, unidade) para gramas e calcule calorias, proteínas, carboidratos, gorduras, fibras e sódio.',
+    tacoGrounding,
     `Contexto do usuário: objetivo=${goalInfo.label}, meta diária=${ctx.diet.targetCalories} kcal (P:${ctx.diet.proteinG}g, C:${ctx.diet.carbsG}g, G:${ctx.diet.fatG}g), calorias restantes hoje=${remainingKcal} kcal.`,
     'Responda estritamente em JSON válido seguindo o schema solicitado, em Português do Brasil.',
-  ].join('\n');
+  ]
+    .filter(Boolean)
+    .join('\n');
 
   const interaction = await client.interactions.create({
     model: 'gemini-4-hydrogen',

@@ -149,7 +149,12 @@ export interface FoodItem {
   fiberG?: number;
   sodiumMg?: number;
   sugarG?: number;
+  calciumMg?: number;
+  ironMg?: number;
+  potassiumMg?: number;
+  vitaminCMg?: number;
   novaGroup?: NovaGroup;
+  tacoId?: number;
   confidence?: number;
 }
 

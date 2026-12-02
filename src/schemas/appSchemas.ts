@@ -73,7 +73,12 @@ export const foodItemSchema = z.object({
   fiberG: z.number().min(0).max(200).optional(),
   sodiumMg: z.number().min(0).max(20000).optional(),
   sugarG: z.number().min(0).max(500).optional(),
+  calciumMg: z.number().min(0).max(10000).optional(),
+  ironMg: z.number().min(0).max(500).optional(),
+  potassiumMg: z.number().min(0).max(20000).optional(),
+  vitaminCMg: z.number().min(0).max(5000).optional(),
   novaGroup: novaGroupSchema.optional(),
+  tacoId: z.number().int().optional(),
   confidence: z.number().min(0).max(1).optional(),
 });
 

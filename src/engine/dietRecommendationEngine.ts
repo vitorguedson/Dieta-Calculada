@@ -173,13 +173,19 @@ export function buildDailyBudgetGuidance(params: {
     });
   }
 
-  // Fill remaining slots with TACO NOVA 1-2 foods aligned with missing macro & remaining calories
+  // Fill remaining slots with ready-to-eat TACO NOVA 1-2 foods aligned with missing macro & remaining calories
   const scoreTacoFood = (food: TacoFood): number => {
+    if (food.novaGroup === 4) return -1;
+    const lowerName = food.name.toLowerCase();
+    // Avoid recommending raw meats/ingredients as ready-to-eat suggestions
+    if (/\b(cru|crua|crus|cruas|farinha|fuba|polvilho|oleo|banha|margarina)\b/.test(lowerName)) {
+      return -1;
+    }
     const item = tacoToFoodItem(food);
-    if (item.calories > maxAllowedForPick) return -1;
-    if (usedNames.has(food.name.toLowerCase())) return -1;
+    if (item.calories <= 15 || item.calories > maxAllowedForPick) return -1;
+    if (usedNames.has(lowerName)) return -1;
 
-    let score = 10;
+    let score = food.isEverydayPopular ? 60 : 10;
     if (priorityMacro === 'protein') score += item.proteinG * 4 - item.fatG;
     else if (priorityMacro === 'carbs') score += item.carbsG * 2 + (item.fiberG || 0) * 4;
     else if (priorityMacro === 'fat') score += item.fatG * 3 + (item.fiberG || 0) * 3;
