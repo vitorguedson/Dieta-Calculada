@@ -52,6 +52,7 @@ interface PlateScannerViewProps {
   profile: UserProfile;
   dietPlan: DietPlan;
   selectedDateKey: string;
+  initialMealType?: MealType;
   consumedTodayKcal: number;
   consumedTodayProtein: number;
   activeDailyCalorieTarget: number;
@@ -98,6 +99,7 @@ const SOURCE_LABELS: Record<MealAnalysisResult['source'], string> = {
   taco: 'Tabela TACO Brasileira',
   barcode: 'Open Food Facts (EAN)',
   favorite: 'Prato Favorito',
+  assistant: 'Assistente IA de Dieta',
   demo: 'Análise Demonstrativa',
   manual: 'Registro Manual',
 };
@@ -106,6 +108,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
   profile,
   dietPlan,
   selectedDateKey,
+  initialMealType,
   consumedTodayKcal,
   consumedTodayProtein,
   activeDailyCalorieTarget,
@@ -123,7 +126,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
   const [mode, setMode] = useState<ScannerMode>('photo');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [base64Payload, setBase64Payload] = useState<{ data: string; mimeType: string } | null>(null);
-  const [mealType, setMealType] = useState<MealType>('lunch');
+  const [mealType, setMealType] = useState<MealType>(initialMealType || 'lunch');
   const [userHint, setUserHint] = useState('');
   const [naturalText, setNaturalText] = useState('');
 

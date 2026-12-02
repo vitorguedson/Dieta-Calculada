@@ -233,7 +233,18 @@ export function recalculateMealTotals(items: FoodItem[]) {
   const totalProteinG = Number(items.reduce((acc, it) => acc + it.proteinG, 0).toFixed(1));
   const totalCarbsG = Number(items.reduce((acc, it) => acc + it.carbsG, 0).toFixed(1));
   const totalFatG = Number(items.reduce((acc, it) => acc + it.fatG, 0).toFixed(1));
-  return { totalCalories, totalProteinG, totalCarbsG, totalFatG };
+  const totalFiberG = Number(items.reduce((acc, it) => acc + (it.fiberG ?? 0), 0).toFixed(1));
+  const totalSodiumMg = Math.round(items.reduce((acc, it) => acc + (it.sodiumMg ?? 0), 0));
+  const totalSugarG = Number(items.reduce((acc, it) => acc + (it.sugarG ?? 0), 0).toFixed(1));
+  return {
+    totalCalories,
+    totalProteinG,
+    totalCarbsG,
+    totalFatG,
+    totalFiberG,
+    totalSodiumMg,
+    totalSugarG,
+  };
 }
 
 function parseAndValidateAiJson(rawText: string, source: 'gemini' | 'text-ai'): MealAnalysisResult {

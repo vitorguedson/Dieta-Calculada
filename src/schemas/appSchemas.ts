@@ -15,8 +15,38 @@ export const mealSourceSchema = z.enum([
   'barcode',
   'taco',
   'favorite',
+  'assistant',
 ]);
 export const goalAlignmentSchema = z.enum(['ideal', 'atencao', 'excesso']);
+export const novaGroupSchema = z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]);
+
+export const aiProviderIdSchema = z.enum(['gemini', 'openai', 'claude', 'local']);
+
+export const aiProviderConfigSchema = z.object({
+  provider: aiProviderIdSchema.default('gemini'),
+  geminiKey: z.string().default(''),
+  openaiKey: z.string().default(''),
+  openaiModel: z.string().default('gpt-4o-mini'),
+  claudeKey: z.string().default(''),
+  claudeModel: z.string().default('claude-sonnet-4-20250514'),
+  localBaseUrl: z.string().default('http://localhost:11434/v1'),
+  localModel: z.string().default('llama3.2'),
+});
+
+export const homeWidgetIdSchema = z.enum([
+  'calories_macros',
+  'smart_budget',
+  'diary',
+  'favorites',
+  'weight_meta',
+  'hydration',
+  'training_rec',
+]);
+
+export const homeWidgetConfigSchema = z.object({
+  id: homeWidgetIdSchema,
+  visible: z.boolean(),
+});
 
 export const userProfileSchema = z.object({
   name: z.string().min(1).max(80),
@@ -40,10 +70,13 @@ export const foodItemSchema = z.object({
   proteinG: z.number().min(0).max(1000),
   carbsG: z.number().min(0).max(1000),
   fatG: z.number().min(0).max(1000),
+  fiberG: z.number().min(0).max(200).optional(),
+  sodiumMg: z.number().min(0).max(20000).optional(),
+  sugarG: z.number().min(0).max(500).optional(),
+  novaGroup: novaGroupSchema.optional(),
   confidence: z.number().min(0).max(1).optional(),
 });
 
-// Strict schema for Gemini AI Vision & Natural Text JSON responses
 export const aiFoodItemResponseSchema = z.object({
   name: z.string().min(1).default('Alimento identificado'),
   portionLabel: z.string().optional(),
@@ -52,6 +85,10 @@ export const aiFoodItemResponseSchema = z.object({
   proteinG: z.coerce.number().min(0).max(500).default(0),
   carbsG: z.coerce.number().min(0).max(500).default(0),
   fatG: z.coerce.number().min(0).max(500).default(0),
+  fiberG: z.coerce.number().min(0).max(150).optional(),
+  sodiumMg: z.coerce.number().min(0).max(15000).optional(),
+  sugarG: z.coerce.number().min(0).max(400).optional(),
+  novaGroup: z.coerce.number().int().min(1).max(4).optional(),
   confidence: z.coerce.number().min(0).max(1).optional(),
 });
 
@@ -73,6 +110,9 @@ export const mealLogSchema = z.object({
   totalProteinG: z.number().min(0),
   totalCarbsG: z.number().min(0),
   totalFatG: z.number().min(0),
+  totalFiberG: z.number().min(0).optional(),
+  totalSodiumMg: z.number().min(0).optional(),
+  totalSugarG: z.number().min(0).optional(),
   aiFeedback: z.string(),
   goalAlignment: goalAlignmentSchema,
   source: mealSourceSchema,
@@ -123,10 +163,11 @@ export const appBackupPayloadSchema = z.object({
   meals: z.array(mealLogSchema),
   favorites: z.array(favoriteMealSchema),
   weightHistory: z.array(weightEntrySchema),
-  workoutLoads: workoutLoadsMapSchema,
-  completedWorkouts: z.array(z.string()),
+  workoutLoads: workoutLoadsMapSchema.optional().default({}),
+  completedWorkouts: z.array(z.string()).optional().default([]),
   waterMap: waterMapSchema,
   isTrainingDay: z.boolean(),
+  homeLayout: z.array(homeWidgetConfigSchema).optional(),
 });
 
 export function safeParseStorage<T>(raw: string | null, schema: z.ZodType<T>, fallback: T): T {

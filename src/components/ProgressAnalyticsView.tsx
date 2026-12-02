@@ -9,9 +9,11 @@ import {
   Utensils,
   CheckCircle2,
   ArrowRight,
+  Activity,
 } from 'lucide-react';
 import { DietPlan, MealLog, UserProfile, WeightEntry } from '../types';
 import { shiftDateKey } from '../hooks/useAppState';
+import { calculateWeightLinearRegression } from '../engine/statisticsEngine';
 
 interface ProgressAnalyticsViewProps {
   profile: UserProfile;
@@ -139,12 +141,11 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
     [weightHistory]
   );
 
-  const weightDelta =
-    sortedWeights.length >= 2
-      ? Number(
-          (sortedWeights[sortedWeights.length - 1].weightKg - sortedWeights[0].weightKg).toFixed(1)
-        )
-      : 0;
+  // Real OLS Linear Regression over Weight History
+  const regression = useMemo(
+    () => calculateWeightLinearRegression(sortedWeights, profile.goal),
+    [sortedWeights, profile.goal]
+  );
 
   const handleWeightSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -163,28 +164,40 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
   );
   const targetLinePct = Math.min(95, Math.round((dietPlan.targetCalories / maxCalChart) * 100));
 
+  // Combined SVG Data for Actual Weight + Linear Regression Trend Line
   const weightChartData = useMemo(() => {
-    if (sortedWeights.length === 0) return null;
-    const minW = Math.min(...sortedWeights.map((w) => w.weightKg)) - 1.5;
-    const maxW = Math.max(...sortedWeights.map((w) => w.weightKg)) + 1.5;
+    if (regression.trendPoints.length === 0) return null;
+    const allValues = regression.trendPoints.flatMap((p) => [p.actualKg, p.trendKg]);
+    const minW = Math.min(...allValues) - 1.2;
+    const maxW = Math.max(...allValues) + 1.2;
     const span = Math.max(2, maxW - minW);
-    const width = 500;
-    const height = 160;
-    const padX = 28;
-    const padY = 20;
+    const width = 520;
+    const height = 175;
+    const padX = 32;
+    const padY = 22;
 
-    const points = sortedWeights.map((entry, idx) => {
+    const maxDayOffset = Math.max(
+      1,
+      regression.trendPoints[regression.trendPoints.length - 1]?.dayOffset || 1
+    );
+
+    const points = regression.trendPoints.map((entry, idx) => {
       const x =
-        sortedWeights.length === 1
+        regression.trendPoints.length === 1
           ? width / 2
-          : padX + (idx / (sortedWeights.length - 1)) * (width - padX * 2);
-      const y = height - padY - ((entry.weightKg - minW) / span) * (height - padY * 2);
-      return { ...entry, x, y };
+          : maxDayOffset > 0
+            ? padX + (entry.dayOffset / maxDayOffset) * (width - padX * 2)
+            : padX + (idx / (regression.trendPoints.length - 1)) * (width - padX * 2);
+      const yActual = height - padY - ((entry.actualKg - minW) / span) * (height - padY * 2);
+      const yTrend = height - padY - ((entry.trendKg - minW) / span) * (height - padY * 2);
+      return { ...entry, x, yActual, yTrend };
     });
 
-    const polyline = points.map((p) => `${p.x},${p.y}`).join(' ');
-    return { points, polyline, width, height };
-  }, [sortedWeights]);
+    const actualPolyline = points.map((p) => `${p.x},${p.yActual}`).join(' ');
+    const first = points[0];
+    const last = points[points.length - 1];
+    return { points, actualPolyline, first, last, width, height };
+  }, [regression]);
 
   const macroAvgCards = [
     {
@@ -220,13 +233,13 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full bg-sky-100 px-3 py-1 text-xs font-bold text-sky-800">
             <TrendingUp className="h-3.5 w-3.5" />
-            Histórico Nutricional & Evolução Corporal
+            Estatísticas com Regressão Linear & Histórico
           </span>
           <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">
-            Gráficos da Dieta, Peso & Constância
+            Evolução da Dieta, Peso & Tendência Real
           </h1>
           <p className="text-sm text-slate-500">
-            Acompanhe sua aderência calórica, média de macros e atualize seu peso corporal para recalcular automaticamente TMB, GET e metas.
+            A linha de <strong>regressão linear</strong> ignora oscilações de retenção hídrica de um único dia e mostra seu ritmo real em kg/semana.
           </p>
         </div>
 
@@ -284,15 +297,18 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
 
         <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
           <p className="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-            <Scale className="h-4 w-4 text-sky-500" /> Peso Atual
+            <Activity className="h-4 w-4 text-sky-500" /> Ritmo Real (Tendência)
           </p>
           <p className="mt-2 text-2xl font-extrabold text-slate-900">
-            {profile.weightKg} <span className="text-xs font-semibold text-slate-400">kg</span>
+            {regression.hasEnoughData
+              ? `${regression.weeklyRateKg > 0 ? '+' : ''}${regression.weeklyRateKg}`
+              : '—'}{' '}
+            <span className="text-xs font-semibold text-slate-400">kg/sem</span>
           </p>
           <p className="mt-0.5 text-[11px] font-semibold text-sky-700">
-            {weightDelta === 0
-              ? 'Estável desde o início'
-              : `${weightDelta > 0 ? '+' : ''}${weightDelta} kg no período`}
+            {regression.hasEnoughData
+              ? `Projeção 30d: ${regression.projected30dKg} kg`
+              : 'Adicione 2+ pesagens'}
           </p>
         </div>
       </div>
@@ -372,18 +388,48 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
         </div>
       </section>
 
-      {/* Weight Evolution + Nutritional Macro Averages */}
+      {/* Weight Evolution + Linear Regression Trend Line + Macro Averages */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Weight Tracker + SVG Line Chart */}
         <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
-          <div>
-            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
-              <Scale className="h-5 w-5 text-sky-600" />
-              Evolução do Peso Corporal
-            </h2>
-            <p className="text-xs text-slate-500">
-              Ao atualizar seu peso de hoje, sua dieta (TMB, GET e macros) é recalculada automaticamente!
-            </p>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <Scale className="h-5 w-5 text-sky-600" />
+                Peso Corporal & Linha de Regressão Linear
+              </h2>
+              <p className="text-xs text-slate-500">
+                Ao atualizar seu peso de hoje, TMB, GET e macros são recalculados automaticamente.
+              </p>
+            </div>
+            <div className="flex items-center gap-3 text-[11px] font-semibold text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <span className="h-2 w-2 rounded-full bg-sky-600" /> Pesagem
+              </span>
+              <span className="inline-flex items-center gap-1">
+                <span className="h-0.5 w-4 border-t-2 border-dashed border-emerald-500" /> Tendência
+              </span>
+            </div>
+          </div>
+
+          {/* Statistical Verdict Banner */}
+          <div
+            className={`mt-4 rounded-2xl border p-3.5 text-xs ${
+              regression.goalVerdict === 'no_caminho'
+                ? 'border-emerald-200 bg-emerald-50/70 text-emerald-950'
+                : regression.goalVerdict === 'atencao'
+                  ? 'border-amber-200 bg-amber-50/70 text-amber-950'
+                  : 'border-slate-200 bg-slate-50 text-slate-700'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="font-extrabold">{regression.verdictTitle}</p>
+              {regression.hasEnoughData && (
+                <span className="rounded-full bg-white px-2.5 py-0.5 text-[10px] font-bold text-slate-700 shadow-2xs">
+                  R² = {regression.rSquared} · 30d: {regression.projected30dKg} kg
+                </span>
+              )}
+            </div>
+            <p className="mt-1 leading-relaxed opacity-90">{regression.verdictDescription}</p>
           </div>
 
           <form onSubmit={handleWeightSubmit} className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-12">
@@ -433,7 +479,7 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
 
           {weightSavedMsg && (
             <p className="mt-2 text-xs font-bold text-emerald-700">
-              Peso registrado e plano calórico recalculado automaticamente!
+              Peso registrado, regressão atualizada e dieta recalculada!
             </p>
           )}
 
@@ -441,28 +487,50 @@ export const ProgressAnalyticsView: React.FC<ProgressAnalyticsViewProps> = ({
             <div className="mt-5 rounded-2xl border border-slate-100 bg-slate-50/70 p-4">
               <svg
                 viewBox={`0 0 ${weightChartData.width} ${weightChartData.height}`}
-                className="h-40 w-full overflow-visible"
+                className="h-44 w-full overflow-visible"
               >
+                {/* Linear Regression Trend Line */}
+                {regression.hasEnoughData && weightChartData.first && weightChartData.last && (
+                  <line
+                    x1={weightChartData.first.x}
+                    y1={weightChartData.first.yTrend}
+                    x2={weightChartData.last.x}
+                    y2={weightChartData.last.yTrend}
+                    stroke="#10b981"
+                    strokeWidth="2.8"
+                    strokeDasharray="6 5"
+                  />
+                )}
+
+                {/* Actual Weight Polyline */}
                 {weightChartData.points.length >= 2 && (
                   <polyline
                     fill="none"
                     stroke="#0284c7"
-                    strokeWidth="3.5"
+                    strokeWidth="3"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    points={weightChartData.polyline}
+                    points={weightChartData.actualPolyline}
                   />
                 )}
+
                 {weightChartData.points.map((pt) => (
                   <g key={pt.dateKey}>
-                    <circle cx={pt.x} cy={pt.y} r="5.5" fill="#0284c7" stroke="#fff" strokeWidth="2" />
+                    <circle
+                      cx={pt.x}
+                      cy={pt.yActual}
+                      r="5.5"
+                      fill="#0284c7"
+                      stroke="#fff"
+                      strokeWidth="2"
+                    />
                     <text
                       x={pt.x}
-                      y={pt.y - 11}
+                      y={pt.yActual - 11}
                       textAnchor="middle"
                       className="fill-slate-800 text-[11px] font-bold"
                     >
-                      {pt.weightKg}kg
+                      {pt.actualKg}kg
                     </text>
                     <text
                       x={pt.x}

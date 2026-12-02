@@ -11,6 +11,10 @@ export interface OpenFoodProduct {
   proteinPer100g: number;
   carbsPer100g: number;
   fatPer100g: number;
+  fiberPer100g: number;
+  sodiumMgPer100g: number;
+  sugarPer100g: number;
+  novaGroup?: 1 | 2 | 3 | 4;
 }
 
 // Helpful Brazilian sample barcodes for instant testing without a physical package
@@ -35,7 +39,7 @@ export async function lookupOpenFoodFactsBarcode(barcode: string): Promise<OpenF
     throw new Error('Código de barras inválido. Digite um EAN com 8 a 14 dígitos.');
   }
 
-  const url = `https://world.openfoodfacts.org/api/v2/product/${cleanCode}.json?fields=code,product_name,product_name_pt,brands,image_small_url,serving_size,nutriments`;
+  const url = `https://world.openfoodfacts.org/api/v2/product/${cleanCode}.json?fields=code,product_name,product_name_pt,brands,image_small_url,serving_size,nova_group,nutriments`;
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error('Não foi possível consultar o Open Food Facts agora.');
@@ -50,6 +54,7 @@ export async function lookupOpenFoodFactsBarcode(barcode: string): Promise<OpenF
       brands?: string;
       image_small_url?: string;
       serving_size?: string;
+      nova_group?: number;
       nutriments?: Record<string, number | undefined>;
     };
   };
@@ -66,6 +71,12 @@ export async function lookupOpenFoodFactsBarcode(barcode: string): Promise<OpenF
   const protein = Number(n['proteins_100g']) || 0;
   const carbs = Number(n['carbohydrates_100g']) || 0;
   const fat = Number(n['fat_100g']) || 0;
+  const fiber = Number(n['fiber_100g']) || 0;
+  const sugar = Number(n['sugars_100g']) || 0;
+  const sodiumG = Number(n['sodium_100g']) || (n['salt_100g'] ? Number(n['salt_100g']) * 0.4 : 0);
+  const novaRaw = Number(p.nova_group);
+  const novaGroup =
+    novaRaw === 1 || novaRaw === 2 || novaRaw === 3 || novaRaw === 4 ? novaRaw : undefined;
   const servingGrams = parseServingGrams(p.serving_size);
 
   return {
@@ -79,6 +90,10 @@ export async function lookupOpenFoodFactsBarcode(barcode: string): Promise<OpenF
     proteinPer100g: Number(protein.toFixed(1)),
     carbsPer100g: Number(carbs.toFixed(1)),
     fatPer100g: Number(fat.toFixed(1)),
+    fiberPer100g: Number(fiber.toFixed(1)),
+    sodiumMgPer100g: Math.round(sodiumG * 1000),
+    sugarPer100g: Number(sugar.toFixed(1)),
+    novaGroup,
   };
 }
 
@@ -94,6 +109,10 @@ export function openFoodProductToFoodItem(product: OpenFoodProduct, grams?: numb
     proteinG: Number((product.proteinPer100g * factor).toFixed(1)),
     carbsG: Number((product.carbsPer100g * factor).toFixed(1)),
     fatG: Number((product.fatPer100g * factor).toFixed(1)),
+    fiberG: Number((product.fiberPer100g * factor).toFixed(1)),
+    sodiumMg: Math.round(product.sodiumMgPer100g * factor),
+    sugarG: Number((product.sugarPer100g * factor).toFixed(1)),
+    novaGroup: product.novaGroup,
     confidence: 1,
   };
 }

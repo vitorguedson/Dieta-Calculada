@@ -8,16 +8,19 @@ import {
   Sparkles,
   Flame,
   Settings2,
+  Bot,
 } from 'lucide-react';
-import { ActiveTab, MealLog } from './types';
+import { ActiveTab, MealLog, MealType } from './types';
 import { useAppState } from './hooks/useAppState';
 import { GOAL_META } from './engine/nutritionEngine';
+import { getActiveProviderStatus } from './services/aiAssistantService';
 import { OverviewHub } from './components/OverviewHub';
 import { PlateScannerView } from './components/PlateScannerView';
 import { DietCalculatorView } from './components/DietCalculatorView';
 import { TrainingStyleView } from './components/TrainingStyleView';
 import { ProgressAnalyticsView } from './components/ProgressAnalyticsView';
 import { ApiKeyModal } from './components/ApiKeyModal';
+import { DietAiAssistantModal } from './components/DietAiAssistantModal';
 
 const NAV_ITEMS: {
   id: ActiveTab;
@@ -31,7 +34,7 @@ const NAV_ITEMS: {
     id: 'overview',
     label: 'Visão Geral',
     shortLabel: 'Hoje',
-    subtitle: 'Painel da Dieta',
+    subtitle: 'Modular · Diário',
     icon: <LayoutDashboard className="h-5 w-5" />,
     activeColor: 'bg-slate-900 text-white shadow-md',
   },
@@ -63,7 +66,7 @@ const NAV_ITEMS: {
     id: 'progress',
     label: 'Evolução',
     shortLabel: 'Gráficos',
-    subtitle: 'Calorias & Peso',
+    subtitle: 'Regressão & Peso',
     icon: <TrendingUp className="h-5 w-5" />,
     activeColor: 'bg-sky-600 text-white shadow-md shadow-sky-600/20',
   },
@@ -71,7 +74,9 @@ const NAV_ITEMS: {
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
+  const [scannerMealType, setScannerMealType] = useState<MealType>('lunch');
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [isAssistantOpen, setIsAssistantOpen] = useState(false);
 
   const {
     todayKey,
@@ -81,11 +86,13 @@ export default function App() {
     updateProfile,
     dietPlan,
     trainingPlan,
+    dailyGuidance,
     meals,
     todayMeals,
     todayTotals,
     addMealLog,
     removeMealLog,
+    quickLogRecommendation,
     favorites,
     saveFavoriteMeal,
     removeFavoriteMeal,
@@ -95,11 +102,16 @@ export default function App() {
     removeWeightEntry,
     waterCupsToday,
     updateWaterCups,
+    homeLayout,
+    toggleHomeWidget,
+    moveHomeWidget,
+    resetHomeLayout,
     isTrainingDay,
     setIsTrainingDay,
     activeDailyCalorieTarget,
     apiKey,
-    saveApiKey,
+    aiConfig,
+    updateAiConfig,
     hasGeminiKey,
     exportBackupJson,
     importBackupJson,
@@ -108,6 +120,7 @@ export default function App() {
   } = useAppState();
 
   const goalMeta = GOAL_META[profile.goal];
+  const providerStatus = getActiveProviderStatus(aiConfig);
   const kcalPct = Math.min(100, Math.round((todayTotals.calories / activeDailyCalorieTarget) * 100));
 
   const handleFavoriteFromMeal = (meal: MealLog) => {
@@ -121,6 +134,11 @@ export default function App() {
       totalFatG: meal.totalFatG,
       imageUrl: meal.imageUrl,
     });
+  };
+
+  const handleOpenScannerForMealType = (mt: MealType) => {
+    setScannerMealType(mt);
+    setActiveTab('scanner');
   };
 
   return (
@@ -173,7 +191,7 @@ export default function App() {
         </nav>
 
         {/* Live Daily Mini Summary Card in Sidebar */}
-        <div className="space-y-3 rounded-2xl border border-slate-200/80 bg-slate-50 p-4">
+        <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50 p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
               Meta Atual
@@ -199,22 +217,31 @@ export default function App() {
           </div>
 
           <button
+            type="button"
+            onClick={() => setIsAssistantOpen(true)}
+            className="flex w-full items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
+          >
+            <Bot className="h-3.5 w-3.5 text-emerald-400" />
+            Assistente IA de Dieta
+          </button>
+
+          <button
             onClick={() => setIsSettingsModalOpen(true)}
             className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
-              hasGeminiKey
+              providerStatus.isConfigured
                 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
                 : 'bg-white text-slate-700 shadow-2xs ring-1 ring-slate-200 hover:bg-slate-100'
             }`}
           >
-            {hasGeminiKey ? (
+            {providerStatus.isConfigured ? (
               <>
                 <Sparkles className="h-3.5 w-3.5" />
-                IA Ativa · Backup JSON
+                {providerStatus.label}
               </>
             ) : (
               <>
                 <Settings2 className="h-3.5 w-3.5" />
-                Gemini AI & Backup
+                Provedores IA & Backup
               </>
             )}
           </button>
@@ -235,17 +262,27 @@ export default function App() {
           </div>
         </div>
 
-        <button
-          onClick={() => setIsSettingsModalOpen(true)}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold ${
-            hasGeminiKey
-              ? 'bg-emerald-100 text-emerald-800'
-              : 'border border-slate-200 bg-slate-50 text-slate-700'
-          }`}
-        >
-          <Settings2 className="h-3.5 w-3.5" />
-          {hasGeminiKey ? 'IA & Dados' : 'Config'}
-        </button>
+        <div className="flex items-center gap-1.5">
+          <button
+            onClick={() => setIsAssistantOpen(true)}
+            className="inline-flex items-center gap-1 rounded-xl bg-slate-900 px-2.5 py-1.5 text-xs font-bold text-white"
+            aria-label="Abrir Assistente IA"
+          >
+            <Bot className="h-3.5 w-3.5 text-emerald-400" />
+            IA
+          </button>
+          <button
+            onClick={() => setIsSettingsModalOpen(true)}
+            className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold ${
+              providerStatus.isConfigured
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'border border-slate-200 bg-slate-50 text-slate-700'
+            }`}
+          >
+            <Settings2 className="h-3.5 w-3.5" />
+            Config
+          </button>
+        </div>
       </header>
 
       {/* Main Content Area */}
@@ -256,6 +293,7 @@ export default function App() {
             onUpdateGoal={(goal) => updateProfile({ goal })}
             dietPlan={dietPlan}
             trainingPlan={trainingPlan}
+            dailyGuidance={dailyGuidance}
             todayKey={todayKey}
             selectedDateKey={selectedDateKey}
             onSelectDateKey={setSelectedDateKey}
@@ -264,21 +302,30 @@ export default function App() {
             favorites={favorites}
             onLogFavorite={logFavoriteMeal}
             onFavoriteFromMeal={handleFavoriteFromMeal}
+            onQuickLogRecommendation={(rec) => quickLogRecommendation(rec, 'snack')}
             activeDailyCalorieTarget={activeDailyCalorieTarget}
             isTrainingDay={isTrainingDay}
             onToggleTrainingDay={setIsTrainingDay}
             waterCupsToday={waterCupsToday}
             onUpdateWater={updateWaterCups}
             onRemoveMeal={removeMealLog}
+            homeLayout={homeLayout}
+            onToggleHomeWidget={toggleHomeWidget}
+            onMoveHomeWidget={moveHomeWidget}
+            onResetHomeLayout={resetHomeLayout}
             onNavigate={setActiveTab}
+            onOpenScannerForMealType={handleOpenScannerForMealType}
+            onOpenAssistant={() => setIsAssistantOpen(true)}
           />
         )}
 
         {activeTab === 'scanner' && (
           <PlateScannerView
+            key={scannerMealType}
             profile={profile}
             dietPlan={dietPlan}
             selectedDateKey={selectedDateKey}
+            initialMealType={scannerMealType}
             consumedTodayKcal={todayTotals.calories}
             consumedTodayProtein={todayTotals.proteinG}
             activeDailyCalorieTarget={activeDailyCalorieTarget}
@@ -331,6 +378,18 @@ export default function App() {
         )}
       </main>
 
+      {/* Floating Diet AI Assistant Button (Desktop) */}
+      {!isAssistantOpen && (
+        <button
+          type="button"
+          onClick={() => setIsAssistantOpen(true)}
+          className="fixed right-6 bottom-6 z-40 hidden items-center gap-2 rounded-full bg-slate-900 px-5 py-3.5 text-xs font-extrabold text-white shadow-xl shadow-slate-900/25 transition hover:-translate-y-0.5 hover:bg-slate-800 lg:inline-flex"
+        >
+          <Bot className="h-4 w-4 text-emerald-400" />
+          Assistente IA
+        </button>
+      )}
+
       {/* Mobile Bottom Navigation */}
       <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1.5 py-2 backdrop-blur-md lg:hidden">
         {NAV_ITEMS.map((item) => {
@@ -350,17 +409,30 @@ export default function App() {
         })}
       </nav>
 
-      {/* Settings, Gemini API Key, Backup JSON & PWA Modal */}
+      {/* Multi-Provider AI Settings, Backup JSON & PWA Modal */}
       <ApiKeyModal
         isOpen={isSettingsModalOpen}
         onClose={() => setIsSettingsModalOpen(false)}
-        apiKey={apiKey}
-        onSave={saveApiKey}
+        aiConfig={aiConfig}
+        onSaveAiConfig={updateAiConfig}
         hasEnvKey={Boolean((import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim())}
         onExportBackup={exportBackupJson}
         onImportBackup={importBackupJson}
         canInstallPwa={canInstallPwa}
         onInstallPwa={promptPwaInstall}
+      />
+
+      {/* Diet AI Assistant Chat Modal */}
+      <DietAiAssistantModal
+        isOpen={isAssistantOpen}
+        onClose={() => setIsAssistantOpen(false)}
+        onOpenSettings={() => setIsSettingsModalOpen(true)}
+        profile={profile}
+        dietPlan={dietPlan}
+        guidance={dailyGuidance}
+        todayMeals={todayMeals}
+        aiConfig={aiConfig}
+        onLogMealFromChat={addMealLog}
       />
     </div>
   );

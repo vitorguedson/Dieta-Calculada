@@ -18,7 +18,37 @@ export type MealSource =
   | 'text-local'
   | 'barcode'
   | 'taco'
-  | 'favorite';
+  | 'favorite'
+  | 'assistant';
+
+export type NovaGroup = 1 | 2 | 3 | 4;
+
+export type AiProviderId = 'gemini' | 'openai' | 'claude' | 'local';
+
+export interface AiProviderConfig {
+  provider: AiProviderId;
+  geminiKey: string;
+  openaiKey: string;
+  openaiModel: string;
+  claudeKey: string;
+  claudeModel: string;
+  localBaseUrl: string;
+  localModel: string;
+}
+
+export type HomeWidgetId =
+  | 'calories_macros'
+  | 'smart_budget'
+  | 'diary'
+  | 'favorites'
+  | 'weight_meta'
+  | 'hydration'
+  | 'training_rec';
+
+export interface HomeWidgetConfig {
+  id: HomeWidgetId;
+  visible: boolean;
+}
 
 export interface UserProfile {
   name: string;
@@ -116,6 +146,10 @@ export interface FoodItem {
   proteinG: number;
   carbsG: number;
   fatG: number;
+  fiberG?: number;
+  sodiumMg?: number;
+  sugarG?: number;
+  novaGroup?: NovaGroup;
   confidence?: number;
 }
 
@@ -126,6 +160,9 @@ export interface MealAnalysisResult {
   totalProteinG: number;
   totalCarbsG: number;
   totalFatG: number;
+  totalFiberG?: number;
+  totalSodiumMg?: number;
+  totalSugarG?: number;
   aiFeedback: string;
   goalAlignment: 'ideal' | 'atencao' | 'excesso';
   source: MealSource;
@@ -181,10 +218,11 @@ export interface AppBackupPayload {
   meals: MealLog[];
   favorites: FavoriteMeal[];
   weightHistory: WeightEntry[];
-  workoutLoads: WorkoutLoadsMap;
-  completedWorkouts: string[];
+  workoutLoads?: WorkoutLoadsMap;
+  completedWorkouts?: string[];
   waterMap: Record<string, number>;
   isTrainingDay: boolean;
+  homeLayout?: HomeWidgetConfig[];
 }
 
 export type ActiveTab = 'overview' | 'scanner' | 'diet' | 'training' | 'progress';

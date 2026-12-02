@@ -3,17 +3,27 @@ import { z } from 'zod';
 import { calculateDietPlan } from '../engine/nutritionEngine';
 import { generateTrainingPlan } from '../engine/trainingEngine';
 import {
+  SmartFoodRecommendation,
+  buildDailyBudgetGuidance,
+} from '../engine/dietRecommendationEngine';
+import {
+  AiProviderConfig,
   AppBackupPayload,
   ExerciseSetLog,
   FavoriteMeal,
+  HomeWidgetConfig,
+  HomeWidgetId,
   MealLog,
+  MealType,
   UserProfile,
   WeightEntry,
   WorkoutLoadsMap,
 } from '../types';
 import {
+  aiProviderConfigSchema,
   appBackupPayloadSchema,
   favoriteMealSchema,
+  homeWidgetConfigSchema,
   mealLogSchema,
   safeParseStorage,
   userProfileSchema,
@@ -32,6 +42,8 @@ const STORAGE_KEYS = {
   completedWorkouts: 'dieta_calculada_workouts_v1',
   waterCups: 'dieta_calculada_water_v1',
   apiKey: 'dieta_calculada_gemini_key_v1',
+  aiConfig: 'dieta_calculada_ai_config_v3',
+  homeLayout: 'dieta_calculada_home_layout_v3',
   isTrainingDay: 'dieta_calculada_is_training_day_v1',
 };
 
@@ -46,6 +58,27 @@ const DEFAULT_PROFILE: UserProfile = {
   trainingDaysPerWeek: 4,
   experienceLevel: 'intermediate',
   workoutLocation: 'gym',
+};
+
+export const DEFAULT_HOME_LAYOUT: HomeWidgetConfig[] = [
+  { id: 'calories_macros', visible: true },
+  { id: 'smart_budget', visible: true },
+  { id: 'diary', visible: true },
+  { id: 'favorites', visible: true },
+  { id: 'weight_meta', visible: true },
+  { id: 'hydration', visible: true },
+  { id: 'training_rec', visible: true },
+];
+
+const DEFAULT_AI_CONFIG: AiProviderConfig = {
+  provider: 'gemini',
+  geminiKey: '',
+  openaiKey: '',
+  openaiModel: 'gpt-4o-mini',
+  claudeKey: '',
+  claudeModel: 'claude-sonnet-4-20250514',
+  localBaseUrl: 'http://localhost:11434/v1',
+  localModel: 'llama3.2',
 };
 
 export function formatDateKey(date: Date): string {
@@ -90,6 +123,15 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: 'accepted' | 'dismissed' }>;
 }
 
+function mergeHomeLayout(loaded: HomeWidgetConfig[]): HomeWidgetConfig[] {
+  const map = new Map(loaded.map((w) => [w.id, w]));
+  const ordered = loaded.filter((w) => DEFAULT_HOME_LAYOUT.some((d) => d.id === w.id));
+  for (const def of DEFAULT_HOME_LAYOUT) {
+    if (!map.has(def.id)) ordered.push(def);
+  }
+  return ordered;
+}
+
 export function useAppState() {
   const todayKey = getTodayKey();
   const [selectedDateKey, setSelectedDateKey] = useState<string>(todayKey);
@@ -128,12 +170,26 @@ export function useAppState() {
     safeParseStorage(localStorage.getItem(STORAGE_KEYS.waterCups), waterMapSchema, {})
   );
 
-  const [apiKey, setApiKey] = useState<string>(() => {
-    try {
-      return localStorage.getItem(STORAGE_KEYS.apiKey) || '';
-    } catch {
-      return '';
+  const [homeLayout, setHomeLayout] = useState<HomeWidgetConfig[]>(() => {
+    const loaded = safeParseStorage(
+      localStorage.getItem(STORAGE_KEYS.homeLayout),
+      z.array(homeWidgetConfigSchema),
+      DEFAULT_HOME_LAYOUT
+    );
+    return mergeHomeLayout(loaded);
+  });
+
+  const [aiConfig, setAiConfig] = useState<AiProviderConfig>(() => {
+    const legacyKey = localStorage.getItem(STORAGE_KEYS.apiKey) || '';
+    const loaded = safeParseStorage(
+      localStorage.getItem(STORAGE_KEYS.aiConfig),
+      aiProviderConfigSchema,
+      { ...DEFAULT_AI_CONFIG, geminiKey: legacyKey }
+    );
+    if (!loaded.geminiKey && legacyKey) {
+      return { ...loaded, geminiKey: legacyKey };
     }
+    return loaded;
   });
 
   const [isTrainingDay, setIsTrainingDay] = useState<boolean>(() =>
@@ -166,7 +222,7 @@ export function useAppState() {
     try {
       localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(profile));
     } catch {
-      // ignore quota errors
+      // ignore
     }
   }, [profile]);
 
@@ -220,28 +276,40 @@ export function useAppState() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(STORAGE_KEYS.isTrainingDay, JSON.stringify(isTrainingDay));
+      localStorage.setItem(STORAGE_KEYS.homeLayout, JSON.stringify(homeLayout));
     } catch {
       // ignore
     }
-  }, [isTrainingDay]);
+  }, [homeLayout]);
 
-  const saveApiKey = (newKey: string) => {
-    const cleaned = newKey.trim();
-    setApiKey(cleaned);
+  useEffect(() => {
     try {
-      if (cleaned) {
-        localStorage.setItem(STORAGE_KEYS.apiKey, cleaned);
+      localStorage.setItem(STORAGE_KEYS.aiConfig, JSON.stringify(aiConfig));
+      if (aiConfig.geminiKey.trim()) {
+        localStorage.setItem(STORAGE_KEYS.apiKey, aiConfig.geminiKey.trim());
       } else {
         localStorage.removeItem(STORAGE_KEYS.apiKey);
       }
     } catch {
       // ignore
     }
+  }, [aiConfig]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem(STORAGE_KEYS.isTrainingDay, JSON.stringify(isTrainingDay));
+    } catch {
+      // ignore
+    }
+  }, [isTrainingDay]);
+
+  const updateAiConfig = (patch: Partial<AiProviderConfig>) => {
+    setAiConfig((prev) => ({ ...prev, ...patch }));
   };
 
+  const apiKey = aiConfig.geminiKey;
   const hasGeminiKey = Boolean(
-    apiKey.trim() || (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim()
+    aiConfig.geminiKey.trim() || (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim()
   );
 
   const dietPlan = useMemo(() => calculateDietPlan(profile), [profile]);
@@ -268,6 +336,19 @@ export function useAppState() {
     ? dietPlan.trainingDayCalories
     : dietPlan.restDayCalories;
 
+  const dailyGuidance = useMemo(
+    () =>
+      buildDailyBudgetGuidance({
+        profile,
+        dietPlan,
+        activeCalorieTarget: activeDailyCalorieTarget,
+        todayMeals: selectedDateMeals,
+        allMeals: meals,
+        favorites,
+      }),
+    [profile, dietPlan, activeDailyCalorieTarget, selectedDateMeals, meals, favorites]
+  );
+
   const waterCupsSelectedDay = waterMap[selectedDateKey] || 0;
 
   const updateWaterCups = (delta: number) => {
@@ -276,6 +357,28 @@ export function useAppState() {
       [selectedDateKey]: Math.max(0, Math.min(24, (prev[selectedDateKey] || 0) + delta)),
     }));
   };
+
+  // Modular Home Layout Controls
+  const toggleHomeWidget = (id: HomeWidgetId) => {
+    setHomeLayout((prev) =>
+      prev.map((w) => (w.id === id ? { ...w, visible: !w.visible } : w))
+    );
+  };
+
+  const moveHomeWidget = (id: HomeWidgetId, direction: -1 | 1) => {
+    setHomeLayout((prev) => {
+      const idx = prev.findIndex((w) => w.id === id);
+      if (idx < 0) return prev;
+      const targetIdx = idx + direction;
+      if (targetIdx < 0 || targetIdx >= prev.length) return prev;
+      const copy = [...prev];
+      const [item] = copy.splice(idx, 1);
+      copy.splice(targetIdx, 0, item);
+      return copy;
+    });
+  };
+
+  const resetHomeLayout = () => setHomeLayout(DEFAULT_HOME_LAYOUT);
 
   const addMealLog = (
     meal: Omit<MealLog, 'id' | 'timestamp' | 'dateKey'>,
@@ -296,7 +399,30 @@ export function useAppState() {
     setMeals((prev) => prev.filter((m) => m.id !== id));
   };
 
-  // Favorites ("Comer Novamente")
+  const quickLogRecommendation = (rec: SmartFoodRecommendation, mealType: MealType = 'snack') => {
+    const { alignment, feedback } = evaluateAlignment(rec.calories, rec.proteinG, {
+      profile,
+      diet: dietPlan,
+      consumedTodayKcal: selectedDateTotals.calories,
+      consumedTodayProtein: selectedDateTotals.proteinG,
+    });
+    return addMealLog({
+      dishTitle: rec.name,
+      mealType,
+      items: [rec.itemPayload],
+      totalCalories: rec.calories,
+      totalProteinG: rec.proteinG,
+      totalCarbsG: rec.carbsG,
+      totalFatG: rec.fatG,
+      totalFiberG: rec.itemPayload.fiberG,
+      totalSodiumMg: rec.itemPayload.sodiumMg,
+      totalSugarG: rec.itemPayload.sugarG,
+      aiFeedback: `${feedback} (Adicionado pela recomendação inteligente do saldo.)`,
+      goalAlignment: alignment,
+      source: rec.fromUserHabit ? 'favorite' : 'taco',
+    });
+  };
+
   const saveFavoriteMeal = (fav: Omit<FavoriteMeal, 'id' | 'createdAt'>) => {
     const duplicate = favorites.find(
       (f) => f.title.toLowerCase() === fav.title.toLowerCase() && f.totalCalories === fav.totalCalories
@@ -338,7 +464,6 @@ export function useAppState() {
     });
   };
 
-  // Weight evolution (automatically updates profile.weightKg -> recalculates diet!)
   const logWeightEntry = (weightKg: number, note?: string, dateKey?: string) => {
     const cleanWeight = Number(Math.max(30, Math.min(250, weightKg)).toFixed(1));
     const targetDate = dateKey || todayKey;
@@ -356,27 +481,19 @@ export function useAppState() {
     setWeightHistory((prev) => prev.filter((w) => w.dateKey !== dateKey));
   };
 
-  // Workout Exercise Loads (kg & reps per set)
   const saveExerciseSets = (exerciseName: string, sets: ExerciseSetLog[], dateKey?: string) => {
     const key = normalizeExerciseKey(exerciseName);
     const targetDate = dateKey || todayKey;
     const activeSets = sets.filter((s) => s.weightKg > 0 || s.reps > 0 || s.done);
     const maxWeightKg = activeSets.reduce((max, s) => Math.max(max, s.weightKg), 0);
-    const totalVolumeKg = Math.round(
-      activeSets.reduce((sum, s) => sum + s.weightKg * s.reps, 0)
-    );
+    const totalVolumeKg = Math.round(activeSets.reduce((sum, s) => sum + s.weightKg * s.reps, 0));
 
     setWorkoutLoads((prev) => {
       const existing = prev[key] || [];
       const others = existing.filter((e) => e.dateKey !== targetDate);
       const updated = [
         ...others,
-        {
-          dateKey: targetDate,
-          sets,
-          maxWeightKg,
-          totalVolumeKg,
-        },
+        { dateKey: targetDate, sets, maxWeightKg, totalVolumeKg },
       ].sort((a, b) => a.dateKey.localeCompare(b.dateKey));
       return { ...prev, [key]: updated };
     });
@@ -392,7 +509,6 @@ export function useAppState() {
     setProfile((prev) => ({ ...prev, ...patch }));
   };
 
-  // Export & Import JSON Backup (Zod validated)
   const buildBackupPayload = (): AppBackupPayload => ({
     version: 2,
     exportedAt: new Date().toISOString(),
@@ -404,6 +520,7 @@ export function useAppState() {
     completedWorkouts,
     waterMap,
     isTrainingDay,
+    homeLayout,
   });
 
   const exportBackupJson = () => {
@@ -433,10 +550,13 @@ export function useAppState() {
       setMeals(data.meals);
       setFavorites(data.favorites);
       setWeightHistory(data.weightHistory);
-      setWorkoutLoads(data.workoutLoads);
-      setCompletedWorkouts(data.completedWorkouts);
+      setWorkoutLoads(data.workoutLoads || {});
+      setCompletedWorkouts(data.completedWorkouts || []);
       setWaterMap(data.waterMap);
       setIsTrainingDay(data.isTrainingDay);
+      if (data.homeLayout) {
+        setHomeLayout(mergeHomeLayout(data.homeLayout));
+      }
       return {
         ok: true,
         summary: `Restaurado com sucesso: ${data.meals.length} refeições, ${data.favorites.length} favoritos e ${data.weightHistory.length} registros de peso.`,
@@ -454,11 +574,13 @@ export function useAppState() {
     updateProfile,
     dietPlan,
     trainingPlan,
+    dailyGuidance,
     meals,
     todayMeals: selectedDateMeals,
     todayTotals: selectedDateTotals,
     addMealLog,
     removeMealLog,
+    quickLogRecommendation,
     favorites,
     saveFavoriteMeal,
     removeFavoriteMeal,
@@ -473,11 +595,16 @@ export function useAppState() {
     waterMap,
     waterCupsToday: waterCupsSelectedDay,
     updateWaterCups,
+    homeLayout,
+    toggleHomeWidget,
+    moveHomeWidget,
+    resetHomeLayout,
     isTrainingDay,
     setIsTrainingDay,
     activeDailyCalorieTarget,
     apiKey,
-    saveApiKey,
+    aiConfig,
+    updateAiConfig,
     hasGeminiKey,
     exportBackupJson,
     importBackupJson,

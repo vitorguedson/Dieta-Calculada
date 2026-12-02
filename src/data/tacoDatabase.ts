@@ -629,9 +629,56 @@ export function searchTacoFoods(query: string, category?: string): TacoFood[] {
   });
 }
 
+function inferTacoMicrosAndNova(food: TacoFood): {
+  fiberPer100g: number;
+  sodiumMgPer100g: number;
+  sugarPer100g: number;
+  novaGroup: 1 | 2 | 3 | 4;
+} {
+  const id = food.id;
+  if (id === 'taco-azeite') return { fiberPer100g: 0, sodiumMgPer100g: 2, sugarPer100g: 0, novaGroup: 2 };
+  if (id === 'taco-whey' || id === 'taco-iogurte-proteico' || id === 'taco-requeijao-light') {
+    return { fiberPer100g: 0.5, sodiumMgPer100g: 180, sugarPer100g: 4.5, novaGroup: 3 };
+  }
+  if (id === 'taco-pao-frances' || id === 'taco-pao-integral') {
+    return {
+      fiberPer100g: id === 'taco-pao-integral' ? 6.9 : 2.3,
+      sodiumMgPer100g: 520,
+      sugarPer100g: 3.5,
+      novaGroup: 3,
+    };
+  }
+  if (id === 'taco-queijo-minas') {
+    return { fiberPer100g: 0, sodiumMgPer100g: 410, sugarPer100g: 2.5, novaGroup: 3 };
+  }
+  if (id === 'taco-aveia') return { fiberPer100g: 9.1, sodiumMgPer100g: 5, sugarPer100g: 1.0, novaGroup: 1 };
+  if (id === 'taco-abacate') return { fiberPer100g: 6.3, sodiumMgPer100g: 4, sugarPer100g: 0.7, novaGroup: 1 };
+  if (id === 'taco-pasta-amendoim' || id === 'taco-castanha') {
+    return { fiberPer100g: 7.5, sodiumMgPer100g: 12, sugarPer100g: 4.0, novaGroup: 1 };
+  }
+
+  switch (food.category) {
+    case 'Leguminosas':
+      return { fiberPer100g: 8.2, sodiumMgPer100g: 190, sugarPer100g: 0.5, novaGroup: 1 };
+    case 'Frutas':
+      return { fiberPer100g: 2.4, sodiumMgPer100g: 2, sugarPer100g: 10.5, novaGroup: 1 };
+    case 'Vegetais':
+      return { fiberPer100g: 2.8, sodiumMgPer100g: 28, sugarPer100g: 2.2, novaGroup: 1 };
+    case 'Carboidratos':
+      return { fiberPer100g: id.includes('integral') || id.includes('doce') ? 2.7 : 1.5, sodiumMgPer100g: 120, sugarPer100g: 0.8, novaGroup: 1 };
+    case 'Proteínas':
+      return { fiberPer100g: 0, sodiumMgPer100g: 165, sugarPer100g: 0, novaGroup: 1 };
+    case 'Laticínios & Suplementos':
+      return { fiberPer100g: 0, sodiumMgPer100g: 55, sugarPer100g: 4.8, novaGroup: 1 };
+    default:
+      return { fiberPer100g: 1.0, sodiumMgPer100g: 40, sugarPer100g: 1.0, novaGroup: 1 };
+  }
+}
+
 export function tacoToFoodItem(food: TacoFood, grams?: number, customLabel?: string) {
   const portionGrams = Math.max(1, Math.round(grams || food.defaultPortionGrams));
   const factor = portionGrams / 100;
+  const micros = inferTacoMicrosAndNova(food);
   return {
     id: `${food.id}-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
     name: food.name,
@@ -641,6 +688,10 @@ export function tacoToFoodItem(food: TacoFood, grams?: number, customLabel?: str
     proteinG: Number((food.proteinPer100g * factor).toFixed(1)),
     carbsG: Number((food.carbsPer100g * factor).toFixed(1)),
     fatG: Number((food.fatPer100g * factor).toFixed(1)),
+    fiberG: Number((micros.fiberPer100g * factor).toFixed(1)),
+    sodiumMg: Math.round(micros.sodiumMgPer100g * factor),
+    sugarG: Number((micros.sugarPer100g * factor).toFixed(1)),
+    novaGroup: micros.novaGroup,
     confidence: 1,
   };
 }
