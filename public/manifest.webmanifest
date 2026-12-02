@@ -1,0 +1,18 @@
+{
+  "name": "Dieta Calculada — Foto, Nutrição & Treino",
+  "short_name": "Dieta Calculada",
+  "description": "Calcule calorias pela foto do prato, texto natural ou código de barras, planeje sua dieta e acompanhe seu treino com progressão de carga.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f8fafc",
+  "theme_color": "#0f172a",
+  "lang": "pt-BR",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -10,17 +10,23 @@
   },
   "dependencies": {
     "@google/genai": "^3.5.0",
+    "html5-qrcode": "^2.3.8",
     "lucide-react": "^0.511.0",
     "react": "^19.1.0",
-    "react-dom": "^19.1.0"
+    "react-dom": "^19.1.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.1.4",
     "@types/react": "^19.1.2",
     "@types/react-dom": "^19.1.2",
     "@vitejs/plugin-react": "^4.4.1",
+    "rollup": "npm:@rollup/wasm-node@^4.69.3",
     "tailwindcss": "^4.1.4",
     "typescript": "~5.8.3",
     "vite": "^6.3.2"
+  },
+  "overrides": {
+    "rollup": "npm:@rollup/wasm-node@^4.69.2"
   }
 }

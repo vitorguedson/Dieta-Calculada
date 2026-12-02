@@ -10,6 +10,16 @@ export type WorkoutLocation = 'gym' | 'home' | 'hybrid';
 
 export type MealType = 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'post_workout';
 
+export type MealSource =
+  | 'gemini'
+  | 'demo'
+  | 'manual'
+  | 'text-ai'
+  | 'text-local'
+  | 'barcode'
+  | 'taco'
+  | 'favorite';
+
 export interface UserProfile {
   name: string;
   sex: Sex;
@@ -118,7 +128,7 @@ export interface MealAnalysisResult {
   totalFatG: number;
   aiFeedback: string;
   goalAlignment: 'ideal' | 'atencao' | 'excesso';
-  source: 'gemini' | 'demo' | 'manual';
+  source: MealSource;
 }
 
 export interface MealLog extends MealAnalysisResult {
@@ -129,4 +139,52 @@ export interface MealLog extends MealAnalysisResult {
   imageUrl?: string;
 }
 
-export type ActiveTab = 'overview' | 'scanner' | 'diet' | 'training';
+export interface FavoriteMeal {
+  id: string;
+  title: string;
+  mealType: MealType;
+  items: FoodItem[];
+  totalCalories: number;
+  totalProteinG: number;
+  totalCarbsG: number;
+  totalFatG: number;
+  imageUrl?: string;
+  createdAt: string;
+}
+
+export interface WeightEntry {
+  dateKey: string;
+  weightKg: number;
+  note?: string;
+}
+
+export interface ExerciseSetLog {
+  setNumber: number;
+  weightKg: number;
+  reps: number;
+  done: boolean;
+}
+
+export interface ExerciseHistoryEntry {
+  dateKey: string;
+  sets: ExerciseSetLog[];
+  maxWeightKg: number;
+  totalVolumeKg: number;
+}
+
+export type WorkoutLoadsMap = Record<string, ExerciseHistoryEntry[]>;
+
+export interface AppBackupPayload {
+  version: 2;
+  exportedAt: string;
+  profile: UserProfile;
+  meals: MealLog[];
+  favorites: FavoriteMeal[];
+  weightHistory: WeightEntry[];
+  workoutLoads: WorkoutLoadsMap;
+  completedWorkouts: string[];
+  waterMap: Record<string, number>;
+  isTrainingDay: boolean;
+}
+
+export type ActiveTab = 'overview' | 'scanner' | 'diet' | 'training' | 'progress';

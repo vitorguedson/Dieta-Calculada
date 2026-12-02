@@ -1,6 +1,8 @@
 import { GoogleGenAI } from '@google/genai';
 import { DietPlan, FoodItem, MealAnalysisResult, UserProfile } from '../types';
 import { GOAL_META } from '../engine/nutritionEngine';
+import { aiMealResponseSchema } from '../schemas/appSchemas';
+import { parseNaturalMealTextLocally } from '../engine/naturalTextParser';
 
 export interface AnalysisContext {
   profile: UserProfile;
@@ -159,7 +161,45 @@ export const SAMPLE_DISHES: SampleDishPreset[] = [
   },
 ];
 
-function evaluateAlignment(
+const MEAL_JSON_SCHEMA = {
+  type: 'object',
+  properties: {
+    dishTitle: {
+      type: 'string',
+      description: 'Nome curto e descritivo do prato em português',
+    },
+    items: {
+      type: 'array',
+      description: 'Lista de alimentos identificados',
+      items: {
+        type: 'object',
+        properties: {
+          name: { type: 'string', description: 'Nome do alimento em português' },
+          portionLabel: { type: 'string', description: 'Ex: 1 filé médio (~150g)' },
+          portionGrams: { type: 'number', description: 'Peso estimado em gramas' },
+          calories: { type: 'number', description: 'Calorias estimadas (kcal)' },
+          proteinG: { type: 'number', description: 'Proteínas em gramas' },
+          carbsG: { type: 'number', description: 'Carboidratos em gramas' },
+          fatG: { type: 'number', description: 'Gorduras em gramas' },
+          confidence: { type: 'number', description: 'Confiança de 0 a 1' },
+        },
+        required: ['name', 'portionLabel', 'portionGrams', 'calories', 'proteinG', 'carbsG', 'fatG'],
+      },
+    },
+    aiFeedback: {
+      type: 'string',
+      description: 'Análise curta em 2 frases conectando o prato à meta de dieta e treino do usuário',
+    },
+    goalAlignment: {
+      type: 'string',
+      enum: ['ideal', 'atencao', 'excesso'],
+      description: 'Quão bem o prato se encaixa no objetivo do usuário',
+    },
+  },
+  required: ['dishTitle', 'items', 'aiFeedback', 'goalAlignment'],
+};
+
+export function evaluateAlignment(
   mealCalories: number,
   mealProtein: number,
   ctx: AnalysisContext
@@ -196,12 +236,44 @@ export function recalculateMealTotals(items: FoodItem[]) {
   return { totalCalories, totalProteinG, totalCarbsG, totalFatG };
 }
 
+function parseAndValidateAiJson(rawText: string, source: 'gemini' | 'text-ai'): MealAnalysisResult {
+  const jsonObj = JSON.parse(rawText);
+  const validated = aiMealResponseSchema.safeParse(jsonObj);
+
+  if (!validated.success) {
+    throw new Error('A resposta da IA não passou na validação de contrato (Zod). Tente novamente.');
+  }
+
+  const parsed = validated.data;
+  const items: FoodItem[] = parsed.items.map((it, idx) => ({
+    id: `ai-${idx}-${Date.now()}`,
+    name: it.name,
+    portionLabel: it.portionLabel || `${Math.round(it.portionGrams)}g`,
+    portionGrams: Math.max(1, Math.round(it.portionGrams)),
+    calories: Math.max(0, Math.round(it.calories)),
+    proteinG: Number(it.proteinG.toFixed(1)),
+    carbsG: Number(it.carbsG.toFixed(1)),
+    fatG: Number(it.fatG.toFixed(1)),
+    confidence: typeof it.confidence === 'number' ? it.confidence : 0.9,
+  }));
+
+  const totals = recalculateMealTotals(items);
+
+  return {
+    dishTitle: parsed.dishTitle,
+    items,
+    ...totals,
+    aiFeedback: parsed.aiFeedback,
+    goalAlignment: parsed.goalAlignment,
+    source,
+  };
+}
+
 export async function analyzeSampleDish(
   preset: SampleDishPreset,
   ctx: AnalysisContext
 ): Promise<MealAnalysisResult> {
-  // Subtle realistic processing delay for smooth scanning UX
-  await new Promise((r) => setTimeout(r, 850));
+  await new Promise((r) => setTimeout(r, 750));
 
   const items: FoodItem[] = preset.items.map((it, idx) => ({
     ...it,
@@ -232,8 +304,7 @@ export async function analyzePlatePhoto(
     (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim();
 
   if (!resolvedKey) {
-    // Fallback smart estimation mode when no Gemini API key is configured yet
-    await new Promise((r) => setTimeout(r, 950));
+    await new Promise((r) => setTimeout(r, 850));
     const fallbackItems: FoodItem[] = [
       {
         id: `demo-1-${Date.now()}`,
@@ -277,7 +348,7 @@ export async function analyzePlatePhoto(
       items: fallbackItems,
       ...totals,
       aiFeedback:
-        'Modo Demonstração ativo (sem chave Gemini). Você pode ajustar os alimentos e gramagens abaixo livremente, ou conectar sua chave gratuita da API Gemini no topo para reconhecimento visual real por IA!',
+        'Modo Demonstração ativo (sem chave Gemini). Você pode ajustar os alimentos e gramagens abaixo livremente, ou conectar sua chave gratuita da API Gemini para reconhecimento visual real!',
       goalAlignment: alignment,
       source: 'demo',
     };
@@ -288,7 +359,7 @@ export async function analyzePlatePhoto(
   const remainingKcal = Math.max(0, ctx.diet.targetCalories - ctx.consumedTodayKcal);
 
   const prompt = [
-    'Você é um nutricionista esportivo brasileiro especialista em análise visual de refeições.',
+    'Você é um nutricionista esportivo brasileiro especialista em análise visual de refeições (base TACO).',
     'Analise cuidadosamente a foto do prato enviada e identifique cada alimento visível, estimando a porção em gramas, calorias (kcal), proteínas (g), carboidratos (g) e gorduras (g).',
     `Contexto do usuário: objetivo=${goalInfo.label}, meta diária=${ctx.diet.targetCalories} kcal (P:${ctx.diet.proteinG}g, C:${ctx.diet.carbsG}g, G:${ctx.diet.fatG}g), calorias restantes hoje=${remainingKcal} kcal.`,
     userHint?.trim() ? `Observação do usuário sobre o prato: "${userHint.trim()}".` : '',
@@ -296,44 +367,6 @@ export async function analyzePlatePhoto(
   ]
     .filter(Boolean)
     .join('\n');
-
-  const responseSchema = {
-    type: 'object',
-    properties: {
-      dishTitle: {
-        type: 'string',
-        description: 'Nome curto e descritivo do prato em português',
-      },
-      items: {
-        type: 'array',
-        description: 'Lista de alimentos identificados no prato',
-        items: {
-          type: 'object',
-          properties: {
-            name: { type: 'string', description: 'Nome do alimento em português' },
-            portionLabel: { type: 'string', description: 'Ex: 1 filé médio (~150g)' },
-            portionGrams: { type: 'number', description: 'Peso estimado em gramas' },
-            calories: { type: 'number', description: 'Calorias estimadas (kcal)' },
-            proteinG: { type: 'number', description: 'Proteínas em gramas' },
-            carbsG: { type: 'number', description: 'Carboidratos em gramas' },
-            fatG: { type: 'number', description: 'Gorduras em gramas' },
-            confidence: { type: 'number', description: 'Confiança de 0 a 1' },
-          },
-          required: ['name', 'portionLabel', 'portionGrams', 'calories', 'proteinG', 'carbsG', 'fatG'],
-        },
-      },
-      aiFeedback: {
-        type: 'string',
-        description: 'Análise curta em 2 frases conectando o prato à meta de dieta e treino do usuário',
-      },
-      goalAlignment: {
-        type: 'string',
-        enum: ['ideal', 'atencao', 'excesso'],
-        description: 'Quão bem o prato se encaixa no objetivo do usuário',
-      },
-    },
-    required: ['dishTitle', 'items', 'aiFeedback', 'goalAlignment'],
-  };
 
   const interaction = await client.interactions.create({
     model: 'gemini-4-hydrogen',
@@ -344,7 +377,7 @@ export async function analyzePlatePhoto(
     response_format: {
       type: 'text',
       mime_type: 'application/json',
-      schema: responseSchema,
+      schema: MEAL_JSON_SCHEMA,
     },
   });
 
@@ -353,33 +386,73 @@ export async function analyzePlatePhoto(
     throw new Error('A IA não retornou dados estruturados para esta imagem. Tente uma foto mais nítida.');
   }
 
-  const parsed = JSON.parse(rawText) as {
-    dishTitle: string;
-    items: Omit<FoodItem, 'id'>[];
-    aiFeedback: string;
-    goalAlignment: 'ideal' | 'atencao' | 'excesso';
-  };
+  return parseAndValidateAiJson(rawText, 'gemini');
+}
 
-  const items: FoodItem[] = (parsed.items || []).map((it, idx) => ({
-    id: `ai-${idx}-${Date.now()}`,
-    name: it.name || 'Alimento identificado',
-    portionLabel: it.portionLabel || `${Math.round(it.portionGrams || 100)}g`,
-    portionGrams: Math.max(1, Math.round(Number(it.portionGrams) || 100)),
-    calories: Math.max(0, Math.round(Number(it.calories) || 0)),
-    proteinG: Number((Number(it.proteinG) || 0).toFixed(1)),
-    carbsG: Number((Number(it.carbsG) || 0).toFixed(1)),
-    fatG: Number((Number(it.fatG) || 0).toFixed(1)),
-    confidence: typeof it.confidence === 'number' ? it.confidence : 0.88,
-  }));
+export async function analyzeNaturalTextMeal(
+  mealText: string,
+  ctx: AnalysisContext
+): Promise<MealAnalysisResult> {
+  const cleanedText = mealText.trim();
+  if (!cleanedText) {
+    throw new Error('Descreva o que você comeu antes de calcular.');
+  }
 
-  const totals = recalculateMealTotals(items);
+  const resolvedKey =
+    (ctx.apiKey && ctx.apiKey.trim()) ||
+    (import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim();
 
-  return {
-    dishTitle: parsed.dishTitle || 'Prato Identificado por IA',
-    items,
-    ...totals,
-    aiFeedback: parsed.aiFeedback || 'Análise concluída com sucesso.',
-    goalAlignment: parsed.goalAlignment || 'ideal',
-    source: 'gemini',
-  };
+  if (!resolvedKey) {
+    await new Promise((r) => setTimeout(r, 450));
+    const parsedItems = parseNaturalMealTextLocally(cleanedText);
+    if (parsedItems.length === 0) {
+      throw new Error(
+        'Não reconheci os alimentos no texto local. Tente incluir itens comuns como "150g de frango, 4 colheres de arroz, 1 concha de feijão, 2 ovos, 1 banana" ou conecte sua chave Gemini AI.'
+      );
+    }
+    const totals = recalculateMealTotals(parsedItems);
+    const { alignment, feedback } = evaluateAlignment(totals.totalCalories, totals.totalProteinG, ctx);
+    const shortTitle =
+      parsedItems.length === 1
+        ? parsedItems[0].name
+        : `${parsedItems[0].name.split(' ')[0]} + ${parsedItems.length - 1} item(ns)`;
+
+    return {
+      dishTitle: shortTitle,
+      items: parsedItems,
+      ...totals,
+      aiFeedback: `${feedback} (Calculado instantaneamente via parser brasileiro TACO.)`,
+      goalAlignment: alignment,
+      source: 'text-local',
+    };
+  }
+
+  const client = new GoogleGenAI({ apiKey: resolvedKey });
+  const goalInfo = GOAL_META[ctx.profile.goal];
+  const remainingKcal = Math.max(0, ctx.diet.targetCalories - ctx.consumedTodayKcal);
+
+  const prompt = [
+    'Você é um nutricionista esportivo brasileiro especialista na tabela TACO.',
+    `O usuário descreveu sua refeição em texto livre: "${cleanedText}".`,
+    'Separe cada alimento mencionado, converta medidas caseiras brasileiras (colher, concha, fatia, scoop, unidade) para gramas e calcule calorias, proteínas, carboidratos e gorduras.',
+    `Contexto do usuário: objetivo=${goalInfo.label}, meta diária=${ctx.diet.targetCalories} kcal (P:${ctx.diet.proteinG}g, C:${ctx.diet.carbsG}g, G:${ctx.diet.fatG}g), calorias restantes hoje=${remainingKcal} kcal.`,
+    'Responda estritamente em JSON válido seguindo o schema solicitado, em Português do Brasil.',
+  ].join('\n');
+
+  const interaction = await client.interactions.create({
+    model: 'gemini-4-hydrogen',
+    input: prompt,
+    response_format: {
+      type: 'text',
+      mime_type: 'application/json',
+      schema: MEAL_JSON_SCHEMA,
+    },
+  });
+
+  const rawText = interaction.output_text;
+  if (!rawText) {
+    throw new Error('A IA não retornou dados estruturados para esta descrição.');
+  }
+
+  return parseAndValidateAiJson(rawText, 'text-ai');
 }

@@ -13,17 +13,36 @@ import {
   Utensils,
   Zap,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
+  Star,
+  TrendingUp,
 } from 'lucide-react';
-import { ActiveTab, DietPlan, GoalType, MealLog, TrainingPlan, UserProfile } from '../types';
+import {
+  ActiveTab,
+  DietPlan,
+  FavoriteMeal,
+  GoalType,
+  MealLog,
+  TrainingPlan,
+  UserProfile,
+} from '../types';
 import { GOAL_META } from '../engine/nutritionEngine';
+import { formatDateFriendly, shiftDateKey } from '../hooks/useAppState';
 
 interface OverviewHubProps {
   profile: UserProfile;
   onUpdateGoal: (goal: GoalType) => void;
   dietPlan: DietPlan;
   trainingPlan: TrainingPlan;
+  todayKey: string;
+  selectedDateKey: string;
+  onSelectDateKey: (dateKey: string) => void;
   todayMeals: MealLog[];
   todayTotals: { calories: number; proteinG: number; carbsG: number; fatG: number };
+  favorites: FavoriteMeal[];
+  onLogFavorite: (fav: FavoriteMeal) => void;
+  onFavoriteFromMeal: (meal: MealLog) => void;
   activeDailyCalorieTarget: number;
   isTrainingDay: boolean;
   onToggleTrainingDay: (val: boolean) => void;
@@ -48,8 +67,14 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   onUpdateGoal,
   dietPlan,
   trainingPlan,
+  todayKey,
+  selectedDateKey,
+  onSelectDateKey,
   todayMeals,
   todayTotals,
+  favorites,
+  onLogFavorite,
+  onFavoriteFromMeal,
   activeDailyCalorieTarget,
   isTrainingDay,
   onToggleTrainingDay,
@@ -63,14 +88,15 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   const goalInfo = GOAL_META[profile.goal];
   const kcalPct = Math.min(100, Math.round((todayTotals.calories / activeDailyCalorieTarget) * 100));
   const remainingKcal = activeDailyCalorieTarget - todayTotals.calories;
+  const isToday = selectedDateKey === todayKey;
 
-  // Determine today's weekday index (0 = Mon .. 6 = Sun)
-  const jsDay = new Date().getDay(); // 0=Sun, 1=Mon..6=Sat
-  const todayIdx = jsDay === 0 ? 6 : jsDay - 1;
-  const todaysWorkout = trainingPlan.days[todayIdx] || trainingPlan.days[0];
+  // Determine selected day's weekday index (0 = Mon .. 6 = Sun)
+  const [y, m, d] = selectedDateKey.split('-').map(Number);
+  const selectedJsDay = new Date(y, (m || 1) - 1, d || 1).getDay();
+  const dayIdx = selectedJsDay === 0 ? 6 : selectedJsDay - 1;
+  const todaysWorkout = trainingPlan.days[dayIdx] || trainingPlan.days[0];
   const isTodayWorkoutDone = completedWorkouts.includes(todaysWorkout.id);
 
-  // SVG Ring math
   const radius = 66;
   const circumference = 2 * Math.PI * radius;
   const strokeDashoffset = circumference - (kcalPct / 100) * circumference;
@@ -107,6 +133,64 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
 
   return (
     <div className="space-y-6">
+      {/* Calendar Date Navigator Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-2.5 shadow-2xs">
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onSelectDateKey(shiftDateKey(selectedDateKey, -1))}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100"
+            aria-label="Dia anterior"
+          >
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+
+          <div className="flex items-center gap-2 rounded-xl bg-slate-50 px-3 py-1.5">
+            <Calendar className="h-4 w-4 text-emerald-600" />
+            <span className="text-xs font-extrabold text-slate-900">
+              {formatDateFriendly(selectedDateKey)}
+            </span>
+            <input
+              type="date"
+              value={selectedDateKey}
+              max={todayKey}
+              onChange={(e) => e.target.value && onSelectDateKey(e.target.value)}
+              className="cursor-pointer bg-transparent text-xs font-medium text-slate-500 focus:outline-none"
+              aria-label="Selecionar data"
+            />
+          </div>
+
+          <button
+            type="button"
+            disabled={isToday}
+            onClick={() => onSelectDateKey(shiftDateKey(selectedDateKey, 1))}
+            className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100 disabled:opacity-35"
+            aria-label="Próximo dia"
+          >
+            <ChevronRight className="h-4 w-4" />
+          </button>
+
+          {!isToday && (
+            <button
+              type="button"
+              onClick={() => onSelectDateKey(todayKey)}
+              className="rounded-xl bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 hover:bg-emerald-100"
+            >
+              Voltar para Hoje
+            </button>
+          )}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('progress')}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-slate-800"
+        >
+          <TrendingUp className="h-3.5 w-3.5 text-emerald-400" />
+          Gráficos & Peso ({profile.weightKg} kg)
+        </button>
+      </div>
+
       {/* Top Hero Banner connecting the 3 pillars */}
       <section className="relative overflow-hidden rounded-3xl bg-slate-900 p-6 text-white shadow-xl sm:p-8">
         <div className="pointer-events-none absolute -top-24 -right-24 h-72 w-72 rounded-full bg-emerald-500/20 blur-3xl" />
@@ -123,7 +207,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               <span className="text-emerald-400">{goalInfo.shortLabel}</span> está sincronizado.
             </h1>
             <p className="text-sm leading-relaxed text-slate-300">
-              {goalInfo.tagline} Fotografe seus pratos para abater suas calorias diárias e alinhe a energia com seu treino de{' '}
+              {goalInfo.tagline} Fotografe pratos, digite em texto natural ou leia códigos de barras para alinhar sua energia ao treino de{' '}
               <strong className="text-white">{trainingPlan.splitName}</strong>.
             </p>
 
@@ -155,7 +239,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               className="group inline-flex items-center justify-center gap-2.5 rounded-2xl bg-emerald-500 px-6 py-3.5 text-sm font-bold text-slate-950 shadow-lg shadow-emerald-500/25 transition hover:bg-emerald-400"
             >
               <Camera className="h-5 w-5" />
-              Analisar Foto de Prato
+              Registrar Refeição (Foto / Texto)
               <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
             </button>
 
@@ -185,13 +269,56 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         </div>
       </section>
 
-      {/* Main 3-Column Bento Grid: Calories Ring + Macros + Hydration & Synergy */}
+      {/* 1-Click Favorites Shelf ("Comer Novamente") */}
+      {favorites.length > 0 && (
+        <section className="rounded-3xl border border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-white p-5 shadow-2xs">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+              <h2 className="text-sm font-extrabold text-slate-900">
+                Comer Novamente — Pratos Favoritos (1 clique)
+              </h2>
+            </div>
+            <button
+              type="button"
+              onClick={() => onNavigate('scanner')}
+              className="text-xs font-bold text-amber-800 hover:underline"
+            >
+              Gerenciar ({favorites.length})
+            </button>
+          </div>
+          <div className="mt-3 flex gap-3 overflow-x-auto pb-1">
+            {favorites.slice(0, 6).map((fav) => (
+              <button
+                key={fav.id}
+                type="button"
+                onClick={() => onLogFavorite(fav)}
+                className="flex shrink-0 items-center gap-3 rounded-2xl border border-amber-200 bg-white px-3.5 py-2.5 text-left shadow-2xs transition hover:border-amber-400 hover:bg-amber-50/40"
+              >
+                <div>
+                  <p className="text-xs font-bold text-slate-900">{fav.title}</p>
+                  <p className="text-[11px] font-semibold text-amber-700">
+                    {fav.totalCalories} kcal · P {Math.round(fav.totalProteinG)}g
+                  </p>
+                </div>
+                <span className="flex h-7 w-7 items-center justify-center rounded-xl bg-slate-900 text-white">
+                  <Plus className="h-3.5 w-3.5" />
+                </span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Main 3-Column Bento Grid: Calories Ring + Macros + Hydration & Workout */}
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Daily Calorie Ring + Macros */}
         <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-slate-900">Saldo Calórico de Hoje</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                Saldo Calórico — {formatDateFriendly(selectedDateKey)}
+              </h2>
               <p className="text-xs text-slate-500">
                 Meta ativa: <strong>{isTrainingDay ? 'Dia de Treino' : 'Dia de Descanso'}</strong>
               </p>
@@ -205,17 +332,9 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
           </div>
 
           <div className="mt-6 flex flex-col items-center gap-6 sm:flex-row">
-            {/* Circular Progress */}
             <div className="relative flex h-44 w-44 shrink-0 items-center justify-center">
               <svg className="h-full w-full -rotate-90" viewBox="0 0 160 160">
-                <circle
-                  cx="80"
-                  cy="80"
-                  r={radius}
-                  fill="none"
-                  stroke="#f1f5f9"
-                  strokeWidth="14"
-                />
+                <circle cx="80" cy="80" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="14" />
                 <circle
                   cx="80"
                   cy="80"
@@ -246,7 +365,6 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               </div>
             </div>
 
-            {/* Macro Progress Bars */}
             <div className="w-full flex-1 space-y-4">
               {macroBars.map((macro) => {
                 const pct = Math.min(100, Math.round((macro.current / macro.target) * 100));
@@ -272,7 +390,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               })}
 
               <div className="flex items-center justify-between rounded-2xl bg-slate-50 px-4 py-2.5 text-xs">
-                <span className="text-slate-500">Consumido hoje</span>
+                <span className="text-slate-500">Consumido ({formatDateFriendly(selectedDateKey)})</span>
                 <span className="font-bold text-slate-900">
                   {todayTotals.calories} kcal ({kcalPct}%)
                 </span>
@@ -281,9 +399,8 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
           </div>
         </div>
 
-        {/* Right Column: Today's Workout Card + Hydration */}
+        {/* Right Column: Workout Card + Hydration */}
         <div className="flex flex-col gap-5 lg:col-span-5">
-          {/* Today's Workout Card */}
           <div className="flex-1 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
@@ -292,7 +409,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-slate-900">
-                    Treino de Hoje ({todaysWorkout.dayLabel})
+                    Treino ({todaysWorkout.dayLabel})
                   </h2>
                   <p className="text-xs text-slate-500">{trainingPlan.styleName}</p>
                 </div>
@@ -301,7 +418,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                 onClick={() => onNavigate('training')}
                 className="text-xs font-semibold text-indigo-600 hover:underline"
               >
-                Abrir ficha
+                Anotar cargas →
               </button>
             </div>
 
@@ -334,13 +451,12 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                   }`}
                 >
                   <CheckCircle2 className="h-4 w-4" />
-                  {isTodayWorkoutDone ? 'Treino Concluído Hoje!' : 'Marcar Treino como Concluído'}
+                  {isTodayWorkoutDone ? 'Treino Concluído!' : 'Marcar Treino como Concluído'}
                 </button>
               )}
             </div>
           </div>
 
-          {/* Hydration Widget */}
           <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2.5">
@@ -395,13 +511,13 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
             <Camera className="h-5 w-5 text-emerald-600" />
           </div>
           <div className="mt-4">
-            <h3 className="text-base font-bold text-slate-900">Foto do Prato → Calorias</h3>
+            <h3 className="text-base font-bold text-slate-900">Foto, Texto, TACO & Barras</h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              Envie ou fotografe seu prato para detectar alimentos, gramas e macros com IA e registrar no dia.
+              4 formas rápidas de registrar qualquer refeição e salvar seus pratos favoritos.
             </p>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 group-hover:gap-2 transition-all">
-            Escanear refeição <ArrowRight className="h-3.5 w-3.5" />
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-emerald-700 transition-all group-hover:gap-2">
+            Registrar refeição <ArrowRight className="h-3.5 w-3.5" />
           </span>
         </button>
 
@@ -421,7 +537,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               TMB {dietPlan.bmr} kcal · Meta {dietPlan.targetCalories} kcal · {dietPlan.proteinG}g Prot · {dietPlan.carbsG}g Carb · {dietPlan.fatG}g Gord.
             </p>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-amber-700 group-hover:gap-2 transition-all">
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-amber-700 transition-all group-hover:gap-2">
             Personalizar cálculos <ArrowRight className="h-3.5 w-3.5" />
           </span>
         </button>
@@ -437,27 +553,29 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
             <Dumbbell className="h-5 w-5 text-indigo-600" />
           </div>
           <div className="mt-4">
-            <h3 className="text-base font-bold text-slate-900">Estilo de Treino</h3>
+            <h3 className="text-base font-bold text-slate-900">Treino & Progressão de Carga</h3>
             <p className="mt-1 text-xs leading-relaxed text-slate-600">
-              {trainingPlan.splitName} ({profile.trainingDaysPerWeek}x/sem) · ~{trainingPlan.weeklyBurnEstimate} kcal/sem estimadas.
+              {trainingPlan.splitName} ({profile.trainingDaysPerWeek}x/sem) com registro de séries e kg.
             </p>
           </div>
-          <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-indigo-700 group-hover:gap-2 transition-all">
-            Explorar treinos <ArrowRight className="h-3.5 w-3.5" />
+          <span className="mt-4 inline-flex items-center gap-1 text-xs font-bold text-indigo-700 transition-all group-hover:gap-2">
+            Abrir ficha e cargas <ArrowRight className="h-3.5 w-3.5" />
           </span>
         </button>
       </section>
 
-      {/* Today's Logged Meals Timeline */}
+      {/* Logged Meals Timeline */}
       <section className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Calendar className="h-5 w-5 text-slate-400" />
             <div>
-              <h2 className="text-base font-bold text-slate-900">Refeições Registradas Hoje</h2>
+              <h2 className="text-base font-bold text-slate-900">
+                Refeições — {formatDateFriendly(selectedDateKey)}
+              </h2>
               <p className="text-xs text-slate-500">
                 {todayMeals.length === 0
-                  ? 'Nenhuma refeição escaneada hoje ainda'
+                  ? 'Nenhuma refeição registrada nesta data ainda'
                   : `${todayMeals.length} refeição(ões) registradas · ${todayTotals.calories} kcal no total`}
               </p>
             </div>
@@ -468,7 +586,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
             className="inline-flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white transition hover:bg-slate-800"
           >
             <Camera className="h-3.5 w-3.5" />
-            Nova foto de prato
+            Adicionar refeição
           </button>
         </div>
 
@@ -478,89 +596,107 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               <Camera className="h-6 w-6" />
             </div>
             <h3 className="mt-3 text-sm font-bold text-slate-800">
-              Comece escaneando seu primeiro prato do dia
+              Nenhuma refeição registrada em {formatDateFriendly(selectedDateKey)}
             </h3>
             <p className="mt-1 max-w-md text-xs text-slate-500">
-              Você pode subir uma foto da sua refeição ou testar em 1 clique com os pratos de exemplo na aba <strong>Foto do Prato</strong>.
+              Use foto por IA, texto natural, busca na Tabela TACO ou leitor de código de barras na aba de registro.
             </p>
             <button
               onClick={() => onNavigate('scanner')}
               className="mt-4 rounded-xl bg-emerald-600 px-5 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-emerald-700"
             >
-              Ir para o Scanner de Pratos
+              Registrar primeira refeição
             </button>
           </div>
         ) : (
           <div className="mt-5 space-y-3">
-            {todayMeals.map((meal) => (
-              <div
-                key={meal.id}
-                className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="flex items-center gap-4">
-                  {meal.imageUrl ? (
-                    <img
-                      src={meal.imageUrl}
-                      alt={meal.dishTitle}
-                      className="h-16 w-16 shrink-0 rounded-xl object-cover shadow-xs"
-                    />
-                  ) : (
-                    <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                      <Utensils className="h-6 w-6" />
-                    </div>
-                  )}
-                  <div>
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 shadow-2xs">
-                        {MEAL_TYPE_LABELS[meal.mealType]} · {meal.timestamp}
-                      </span>
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-                          meal.goalAlignment === 'ideal'
-                            ? 'bg-emerald-100 text-emerald-700'
-                            : meal.goalAlignment === 'atencao'
-                              ? 'bg-amber-100 text-amber-700'
-                              : 'bg-rose-100 text-rose-700'
-                        }`}
-                      >
-                        {meal.goalAlignment === 'ideal'
-                          ? 'Encaixe ideal'
-                          : meal.goalAlignment === 'atencao'
-                            ? 'Atenção macros'
-                            : 'Acima da meta'}
-                      </span>
-                    </div>
-                    <h4 className="mt-1 text-sm font-bold text-slate-900">{meal.dishTitle}</h4>
-                    <p className="text-xs text-slate-500">
-                      {meal.items.map((i) => i.name).join(' · ')}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between gap-4 sm:justify-end">
-                  <div className="flex items-center gap-3 text-right">
+            {todayMeals.map((meal) => {
+              const isFavorited = favorites.some(
+                (f) => f.title.toLowerCase() === meal.dishTitle.toLowerCase() && f.totalCalories === meal.totalCalories
+              );
+              return (
+                <div
+                  key={meal.id}
+                  className="flex flex-col gap-4 rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="flex items-center gap-4">
+                    {meal.imageUrl ? (
+                      <img
+                        src={meal.imageUrl}
+                        alt={meal.dishTitle}
+                        className="h-16 w-16 shrink-0 rounded-xl object-cover shadow-xs"
+                      />
+                    ) : (
+                      <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+                        <Utensils className="h-6 w-6" />
+                      </div>
+                    )}
                     <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-[11px] font-semibold text-slate-600 shadow-2xs">
+                          {MEAL_TYPE_LABELS[meal.mealType]} · {meal.timestamp}
+                        </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
+                            meal.goalAlignment === 'ideal'
+                              ? 'bg-emerald-100 text-emerald-700'
+                              : meal.goalAlignment === 'atencao'
+                                ? 'bg-amber-100 text-amber-700'
+                                : 'bg-rose-100 text-rose-700'
+                          }`}
+                        >
+                          {meal.goalAlignment === 'ideal'
+                            ? 'Encaixe ideal'
+                            : meal.goalAlignment === 'atencao'
+                              ? 'Atenção macros'
+                              : 'Acima da meta'}
+                        </span>
+                      </div>
+                      <h4 className="mt-1 text-sm font-bold text-slate-900">{meal.dishTitle}</h4>
+                      <p className="text-xs text-slate-500">
+                        {meal.items.map((i) => i.name).join(' · ')}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 sm:justify-end">
+                    <div className="text-right">
                       <p className="text-base font-extrabold text-slate-900">
-                        {meal.totalCalories} <span className="text-xs font-medium text-slate-500">kcal</span>
+                        {meal.totalCalories}{' '}
+                        <span className="text-xs font-medium text-slate-500">kcal</span>
                       </p>
                       <p className="text-[11px] font-medium text-slate-500">
                         P {Math.round(meal.totalProteinG)}g · C {Math.round(meal.totalCarbsG)}g · G{' '}
                         {Math.round(meal.totalFatG)}g
                       </p>
                     </div>
-                  </div>
 
-                  <button
-                    onClick={() => onRemoveMeal(meal.id)}
-                    className="rounded-xl p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
-                    title="Remover refeição"
-                    aria-label="Remover refeição"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                    <button
+                      type="button"
+                      onClick={() => onFavoriteFromMeal(meal)}
+                      className={`rounded-xl p-2 transition ${
+                        isFavorited
+                          ? 'bg-amber-100 text-amber-600'
+                          : 'text-slate-400 hover:bg-amber-50 hover:text-amber-600'
+                      }`}
+                      title={isFavorited ? 'Nos seus favoritos' : 'Salvar nos favoritos'}
+                      aria-label="Salvar nos favoritos"
+                    >
+                      <Star className={`h-4 w-4 ${isFavorited ? 'fill-amber-500' : ''}`} />
+                    </button>
+
+                    <button
+                      onClick={() => onRemoveMeal(meal.id)}
+                      className="rounded-xl p-2 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                      title="Remover refeição"
+                      aria-label="Remover refeição"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </section>

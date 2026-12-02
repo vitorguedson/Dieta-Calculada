@@ -4,17 +4,19 @@ import {
   Camera,
   Utensils,
   Dumbbell,
+  TrendingUp,
   Sparkles,
   Flame,
-  KeyRound,
+  Settings2,
 } from 'lucide-react';
-import { ActiveTab } from './types';
+import { ActiveTab, MealLog } from './types';
 import { useAppState } from './hooks/useAppState';
 import { GOAL_META } from './engine/nutritionEngine';
 import { OverviewHub } from './components/OverviewHub';
 import { PlateScannerView } from './components/PlateScannerView';
 import { DietCalculatorView } from './components/DietCalculatorView';
 import { TrainingStyleView } from './components/TrainingStyleView';
+import { ProgressAnalyticsView } from './components/ProgressAnalyticsView';
 import { ApiKeyModal } from './components/ApiKeyModal';
 
 const NAV_ITEMS: {
@@ -35,9 +37,9 @@ const NAV_ITEMS: {
   },
   {
     id: 'scanner',
-    label: 'Foto do Prato',
-    shortLabel: 'Foto',
-    subtitle: 'Calorias por IA',
+    label: 'Foto & Registro',
+    shortLabel: 'Registrar',
+    subtitle: 'IA · Texto · TACO',
     icon: <Camera className="h-5 w-5" />,
     activeColor: 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20',
   },
@@ -51,27 +53,48 @@ const NAV_ITEMS: {
   },
   {
     id: 'training',
-    label: 'Estilo de Treino',
+    label: 'Treino & Cargas',
     shortLabel: 'Treino',
-    subtitle: 'Ficha & Cardio',
+    subtitle: 'Ficha · kg · PRs',
     icon: <Dumbbell className="h-5 w-5" />,
     activeColor: 'bg-indigo-600 text-white shadow-md shadow-indigo-600/20',
+  },
+  {
+    id: 'progress',
+    label: 'Evolução',
+    shortLabel: 'Gráficos',
+    subtitle: 'Histórico & Peso',
+    icon: <TrendingUp className="h-5 w-5" />,
+    activeColor: 'bg-sky-600 text-white shadow-md shadow-sky-600/20',
   },
 ];
 
 export default function App() {
   const [activeTab, setActiveTab] = useState<ActiveTab>('overview');
-  const [isApiKeyModalOpen, setIsApiKeyModalOpen] = useState(false);
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
 
   const {
+    todayKey,
+    selectedDateKey,
+    setSelectedDateKey,
     profile,
     updateProfile,
     dietPlan,
     trainingPlan,
+    meals,
     todayMeals,
     todayTotals,
     addMealLog,
     removeMealLog,
+    favorites,
+    saveFavoriteMeal,
+    removeFavoriteMeal,
+    logFavoriteMeal,
+    weightHistory,
+    logWeightEntry,
+    removeWeightEntry,
+    workoutLoads,
+    saveExerciseSets,
     completedWorkouts,
     toggleWorkoutDay,
     waterCupsToday,
@@ -82,10 +105,27 @@ export default function App() {
     apiKey,
     saveApiKey,
     hasGeminiKey,
+    exportBackupJson,
+    importBackupJson,
+    canInstallPwa,
+    promptPwaInstall,
   } = useAppState();
 
   const goalMeta = GOAL_META[profile.goal];
   const kcalPct = Math.min(100, Math.round((todayTotals.calories / activeDailyCalorieTarget) * 100));
+
+  const handleFavoriteFromMeal = (meal: MealLog) => {
+    saveFavoriteMeal({
+      title: meal.dishTitle,
+      mealType: meal.mealType,
+      items: meal.items,
+      totalCalories: meal.totalCalories,
+      totalProteinG: meal.totalProteinG,
+      totalCarbsG: meal.totalCarbsG,
+      totalFatG: meal.totalFatG,
+      imageUrl: meal.imageUrl,
+    });
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
@@ -107,14 +147,14 @@ export default function App() {
         </div>
 
         {/* Navigation */}
-        <nav className="mt-8 flex-1 space-y-2">
+        <nav className="mt-7 flex-1 space-y-1.5">
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
             return (
               <button
                 key={item.id}
                 onClick={() => setActiveTab(item.id)}
-                className={`flex w-full items-center gap-3.5 rounded-2xl px-4 py-3 text-left transition ${
+                className={`flex w-full items-center gap-3.5 rounded-2xl px-4 py-2.5 text-left transition ${
                   active
                     ? item.activeColor
                     : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
@@ -142,7 +182,9 @@ export default function App() {
             <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
               Meta Atual
             </span>
-            <span className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${goalMeta.badgeClass}`}>
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[10px] font-bold ${goalMeta.badgeClass}`}
+            >
               {goalMeta.shortLabel}
             </span>
           </div>
@@ -161,7 +203,7 @@ export default function App() {
           </div>
 
           <button
-            onClick={() => setIsApiKeyModalOpen(true)}
+            onClick={() => setIsSettingsModalOpen(true)}
             className={`flex w-full items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-bold transition ${
               hasGeminiKey
                 ? 'bg-emerald-100 text-emerald-800 hover:bg-emerald-200'
@@ -171,12 +213,12 @@ export default function App() {
             {hasGeminiKey ? (
               <>
                 <Sparkles className="h-3.5 w-3.5" />
-                Gemini Vision Ativo
+                IA Ativa · Backup JSON
               </>
             ) : (
               <>
-                <KeyRound className="h-3.5 w-3.5" />
-                Configurar Gemini AI
+                <Settings2 className="h-3.5 w-3.5" />
+                Gemini AI & Backup
               </>
             )}
           </button>
@@ -190,7 +232,7 @@ export default function App() {
             <Flame className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-extrabold text-slate-900 leading-none">Dieta Calculada</p>
+            <p className="text-sm font-extrabold leading-none text-slate-900">Dieta Calculada</p>
             <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
               {goalMeta.shortLabel} · {todayTotals.calories}/{activeDailyCalorieTarget} kcal
             </p>
@@ -198,28 +240,34 @@ export default function App() {
         </div>
 
         <button
-          onClick={() => setIsApiKeyModalOpen(true)}
+          onClick={() => setIsSettingsModalOpen(true)}
           className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold ${
             hasGeminiKey
               ? 'bg-emerald-100 text-emerald-800'
               : 'border border-slate-200 bg-slate-50 text-slate-700'
           }`}
         >
-          <Sparkles className="h-3.5 w-3.5" />
-          {hasGeminiKey ? 'IA Ativa' : 'Gemini Key'}
+          <Settings2 className="h-3.5 w-3.5" />
+          {hasGeminiKey ? 'IA & Dados' : 'Config'}
         </button>
       </header>
 
       {/* Main Content Area */}
-      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:pl-80 lg:pr-8 lg:pb-12">
+      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:pr-8 lg:pb-12 lg:pl-80">
         {activeTab === 'overview' && (
           <OverviewHub
             profile={profile}
             onUpdateGoal={(goal) => updateProfile({ goal })}
             dietPlan={dietPlan}
             trainingPlan={trainingPlan}
+            todayKey={todayKey}
+            selectedDateKey={selectedDateKey}
+            onSelectDateKey={setSelectedDateKey}
             todayMeals={todayMeals}
             todayTotals={todayTotals}
+            favorites={favorites}
+            onLogFavorite={logFavoriteMeal}
+            onFavoriteFromMeal={handleFavoriteFromMeal}
             activeDailyCalorieTarget={activeDailyCalorieTarget}
             isTrainingDay={isTrainingDay}
             onToggleTrainingDay={setIsTrainingDay}
@@ -236,12 +284,17 @@ export default function App() {
           <PlateScannerView
             profile={profile}
             dietPlan={dietPlan}
+            selectedDateKey={selectedDateKey}
             consumedTodayKcal={todayTotals.calories}
             consumedTodayProtein={todayTotals.proteinG}
             activeDailyCalorieTarget={activeDailyCalorieTarget}
             apiKey={apiKey}
             hasGeminiKey={hasGeminiKey}
-            onOpenApiKeyModal={() => setIsApiKeyModalOpen(true)}
+            favorites={favorites}
+            onSaveFavorite={saveFavoriteMeal}
+            onRemoveFavorite={removeFavoriteMeal}
+            onLogFavorite={logFavoriteMeal}
+            onOpenApiKeyModal={() => setIsSettingsModalOpen(true)}
             onSaveMeal={addMealLog}
             onGoToOverview={() => setActiveTab('overview')}
           />
@@ -263,21 +316,41 @@ export default function App() {
             onUpdateProfile={updateProfile}
             dietPlan={dietPlan}
             trainingPlan={trainingPlan}
+            todayKey={todayKey}
+            workoutLoads={workoutLoads}
+            onSaveExerciseSets={saveExerciseSets}
             completedWorkouts={completedWorkouts}
             onToggleWorkout={toggleWorkoutDay}
+          />
+        )}
+
+        {activeTab === 'progress' && (
+          <ProgressAnalyticsView
+            profile={profile}
+            dietPlan={dietPlan}
+            todayKey={todayKey}
+            meals={meals}
+            weightHistory={weightHistory}
+            workoutLoads={workoutLoads}
+            onLogWeight={logWeightEntry}
+            onRemoveWeight={removeWeightEntry}
+            onOpenDateInOverview={(dk) => {
+              setSelectedDateKey(dk);
+              setActiveTab('overview');
+            }}
           />
         )}
       </main>
 
       {/* Mobile Bottom Navigation */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-2 py-2 backdrop-blur-md lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 flex items-center justify-around border-t border-slate-200 bg-white/95 px-1.5 py-2 backdrop-blur-md lg:hidden">
         {NAV_ITEMS.map((item) => {
           const active = activeTab === item.id;
           return (
             <button
               key={item.id}
               onClick={() => setActiveTab(item.id)}
-              className={`flex flex-col items-center gap-1 rounded-2xl px-3.5 py-1.5 text-[11px] font-bold transition ${
+              className={`flex flex-col items-center gap-0.5 rounded-2xl px-2.5 py-1.5 text-[10px] font-bold transition ${
                 active ? 'bg-slate-900 text-white' : 'text-slate-500'
               }`}
             >
@@ -288,13 +361,17 @@ export default function App() {
         })}
       </nav>
 
-      {/* Gemini API Key Modal */}
+      {/* Settings, Gemini API Key, Backup JSON & PWA Modal */}
       <ApiKeyModal
-        isOpen={isApiKeyModalOpen}
-        onClose={() => setIsApiKeyModalOpen(false)}
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
         apiKey={apiKey}
         onSave={saveApiKey}
         hasEnvKey={Boolean((import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim())}
+        onExportBackup={exportBackupJson}
+        onImportBackup={importBackupJson}
+        canInstallPwa={canInstallPwa}
+        onInstallPwa={promptPwaInstall}
       />
     </div>
   );
