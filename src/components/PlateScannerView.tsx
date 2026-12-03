@@ -1,4 +1,4 @@
-import React, { Suspense, lazy, useMemo, useRef, useState } from 'react';
+import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Camera,
   Image as ImageIcon,
@@ -57,7 +57,7 @@ const BarcodeScannerModal = lazy(() =>
   import('./BarcodeScannerModal').then((m) => ({ default: m.BarcodeScannerModal }))
 );
 
-type ScannerMode = 'photo' | 'text' | 'taco' | 'favorites';
+export type ScannerMode = 'photo' | 'text' | 'taco' | 'favorites';
 
 interface PerGramBaseline {
   kcal: number;
@@ -74,6 +74,9 @@ interface PlateScannerViewProps {
   dietPlan: DietPlan;
   selectedDateKey: string;
   initialMealType?: MealType;
+  initialMode?: ScannerMode;
+  pendingFile?: File | null;
+  onClearPendingFile?: () => void;
   consumedTodayKcal: number;
   consumedTodayProtein: number;
   activeDailyCalorieTarget: number;
@@ -119,6 +122,9 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
   dietPlan,
   selectedDateKey,
   initialMealType,
+  initialMode,
+  pendingFile,
+  onClearPendingFile,
   consumedTodayKcal,
   consumedTodayProtein,
   activeDailyCalorieTarget,
@@ -137,7 +143,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
   const resultSectionRef = useRef<HTMLDivElement | null>(null);
   const perGramMapRef = useRef<Map<string, PerGramBaseline>>(new Map());
 
-  const [mode, setMode] = useState<ScannerMode>('photo');
+  const [mode, setMode] = useState<ScannerMode>(initialMode || 'photo');
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [thumbnailUrl, setThumbnailUrl] = useState<string | null>(null);
   const [base64Payload, setBase64Payload] = useState<{ data: string; mimeType: string } | null>(null);
@@ -169,6 +175,19 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
   const [newFoodP, setNewFoodP] = useState(12);
   const [newFoodC, setNewFoodC] = useState(15);
   const [newFoodF, setNewFoodF] = useState(4);
+
+  useEffect(() => {
+    if (initialMode) setMode(initialMode);
+  }, [initialMode]);
+
+  useEffect(() => {
+    if (pendingFile) {
+      setMode('photo');
+      handleFileChange(pendingFile);
+      onClearPendingFile?.();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pendingFile]);
 
   const filteredTaco = useMemo(
     () => searchTacoFoods(tacoQuery, tacoCategory),
@@ -588,26 +607,26 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                   </button>
                 )}
 
-                {/* Dedicated Camera vs. Gallery Buttons (Fixes mobile gallery lock!) */}
+                {/* Dedicated Camera vs. Gallery Buttons (Cal AI Black & White style) */}
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     disabled={isAnalyzing}
                     onClick={() => cameraInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center gap-2 rounded-2xl bg-emerald-600 p-4 text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 active:scale-[0.99] disabled:opacity-60"
+                    className="flex flex-col items-center justify-center gap-2 rounded-[22px] bg-slate-950 p-4 text-white shadow-md transition hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
                   >
                     <Camera className="h-6 w-6" />
                     <span className="text-xs font-extrabold">Tirar Foto</span>
-                    <span className="text-[10px] text-emerald-100">Abrir Câmera</span>
+                    <span className="text-[10px] text-slate-300">Abrir Câmera</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={isAnalyzing}
                     onClick={() => galleryInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center gap-2 rounded-2xl border-2 border-slate-200 bg-slate-50 p-4 text-slate-800 transition hover:border-emerald-400 hover:bg-emerald-50/40 active:scale-[0.99] disabled:opacity-60"
+                    className="flex flex-col items-center justify-center gap-2 rounded-[22px] border border-slate-200 bg-slate-50 p-4 text-slate-900 transition hover:border-slate-900 hover:bg-white active:scale-[0.99] disabled:opacity-60"
                   >
-                    <ImageIcon className="h-6 w-6 text-emerald-600" />
+                    <ImageIcon className="h-6 w-6 text-slate-900" />
                     <span className="text-xs font-extrabold">Da Galeria</span>
                     <span className="text-[10px] text-slate-500">Escolher Imagem</span>
                   </button>

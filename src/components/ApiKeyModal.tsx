@@ -81,27 +81,27 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl">
+      <div className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-[28px] border border-slate-200/80 bg-white p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-4">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
+            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-950 text-white">
               <Sparkles className="h-5 w-5" />
             </div>
             <div>
-              <h3 className="text-lg font-bold text-slate-900">
-                Assistente IA Multi-Provedor & Backup
+              <h3 className="text-lg font-extrabold tracking-tight text-slate-950">
+                Chave Gemini & Configurações
               </h3>
               <p className="text-xs text-slate-500">
-                Gemini, OpenAI, Claude ou Ollama local · Validação Zod · PWA
+                IA para Fotos (Cal AI), Chat Multi-Provedor e Backup
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+            className="rounded-full bg-slate-100 p-2 text-slate-500 transition hover:bg-slate-200 hover:text-slate-900"
             aria-label="Fechar modal"
           >
-            <X className="h-5 w-5" />
+            <X className="h-4 w-4" />
           </button>
         </div>
 
@@ -177,28 +177,43 @@ export const ApiKeyModal: React.FC<ApiKeyModalProps> = ({
                     Chave ativa via <code>VITE_GEMINI_API_KEY</code>.
                   </div>
                 )}
+                <div className="rounded-2xl border border-slate-200/80 bg-[#F6F6F8] p-3.5">
+                  <p className="text-xs font-extrabold text-slate-900">
+                    Passo a passo rápido (gratuito):
+                  </p>
+                  <ol className="mt-1.5 list-inside list-decimal space-y-1 text-[11px] text-slate-600">
+                    <li>
+                      Toque no botão abaixo para abrir o{' '}
+                      <a
+                        href="https://aistudio.google.com/apikey"
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 font-bold text-slate-950 underline"
+                      >
+                        Google AI Studio <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </li>
+                    <li>
+                      Toque em <strong>Create API key</strong> e copie o código (começa com <code>AIzaSy...</code>)
+                    </li>
+                    <li>Cole no campo abaixo e toque em <strong>Salvar Configuração IA</strong></li>
+                  </ol>
+                </div>
                 <div>
-                  <label className="mb-1 block text-xs font-semibold text-slate-600">
-                    Google Gemini API Key (modelo <code>gemini-4-hydrogen</code>)
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Sua Chave Google Gemini (<code>gemini-4-hydrogen</code>)
                   </label>
                   <div className="relative">
                     <KeyRound className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-slate-400" />
                     <input
                       type="password"
+                      autoComplete="off"
                       value={draft.geminiKey}
                       onChange={(e) => setDraft((prev) => ({ ...prev, geminiKey: e.target.value }))}
-                      placeholder="AIzaSy..."
-                      className="w-full rounded-xl border border-slate-300 bg-slate-50 py-2.5 pr-4 pl-10 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                      placeholder="Cole aqui: AIzaSy..."
+                      className="w-full rounded-2xl border border-slate-300 bg-slate-50 py-3 pr-4 pl-10 text-sm font-medium text-slate-900 focus:border-slate-950 focus:bg-white focus:outline-none"
                     />
                   </div>
-                  <a
-                    href="https://aistudio.google.com/apikey"
-                    target="_blank"
-                    rel="noreferrer"
-                    className="mt-1.5 inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 hover:underline"
-                  >
-                    Gerar chave no Google AI Studio <ExternalLink className="h-3 w-3" />
-                  </a>
                 </div>
               </div>
             )}

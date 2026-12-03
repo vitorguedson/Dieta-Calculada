@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   Camera,
   Dumbbell,
@@ -9,9 +9,6 @@ import {
   ArrowRight,
   Utensils,
   Zap,
-  Calendar,
-  ChevronLeft,
-  ChevronRight,
   ChevronDown,
   ChevronUp,
   Star,
@@ -23,10 +20,10 @@ import {
   RotateCcw,
   CheckCircle2,
   ShieldAlert,
-  Bot,
   Scale,
   Leaf,
-  MessageSquareText,
+  Flame,
+  Wheat,
 } from 'lucide-react';
 import {
   ActiveTab,
@@ -74,47 +71,101 @@ interface OverviewHubProps {
   onResetHomeLayout: () => void;
   onNavigate: (tab: ActiveTab) => void;
   onOpenScannerForMealType: (mealType: MealType) => void;
-  onOpenAssistant: () => void;
+  onOpenQuickAdd: () => void;
 }
 
 const WIDGET_META: Record<HomeWidgetId, { label: string; desc: string }> = {
   calories_macros: {
-    label: 'Resumo Calórico & Macros',
-    desc: 'Anel principal de calorias, P/C/G, ações rápidas e micronutrientes OMS',
+    label: 'Calorias & 3 Anéis de Macros (Cal AI)',
+    desc: 'Saldo principal de calorias restantes + anéis de Proteína, Carbo e Gordura',
   },
   diary: {
-    label: 'Diário Alimentar Compacto',
-    desc: 'Café, Almoço, Pré/Pós-Treino, Lanches e Jantar em linhas limpas',
+    label: 'Registrado Hoje (Feed de Refeições)',
+    desc: 'Lista visual minimalista das refeições do dia e atalhos por horário',
   },
   smart_budget: {
-    label: 'Guia do Saldo: Comer vs. Evitar',
-    desc: 'Sugestões que cabem nas calorias restantes baseadas no seu hábito',
+    label: 'Guia Inteligente: Comer vs. Evitar',
+    desc: 'Sugestões TACO que cabem nas calorias restantes',
   },
   favorites: {
-    label: 'Favoritos (1 toque)',
-    desc: 'Atalho rápido quando houver refeições favoritadas',
+    label: 'Repetir Favoritos (1 toque)',
+    desc: 'Atalho rápido para pratos salvos',
   },
   hydration: {
-    label: 'Hidratação Diária',
-    desc: 'Controle rápido de água',
+    label: 'Água do Dia',
+    desc: 'Contador minimalista de hidratação',
   },
   weight_meta: {
-    label: 'Peso & Resumo TMB/GET',
-    desc: 'Atalho para peso corporal e regressão linear',
+    label: 'Peso & Meta',
+    desc: 'Resumo de peso corporal e tendência',
   },
   training_rec: {
-    label: 'Treino Ideal Recomendado',
-    desc: 'Resumo do estilo de treino alinhado à dieta',
+    label: 'Treino Recomendado',
+    desc: 'Estilo de treino alinhado à sua dieta',
   },
 };
 
-const DIARY_CATEGORIES: { id: MealType; label: string; iconBg: string }[] = [
-  { id: 'breakfast', label: 'Café da Manhã', iconBg: 'bg-amber-100 text-amber-700' },
-  { id: 'lunch', label: 'Almoço', iconBg: 'bg-emerald-100 text-emerald-700' },
-  { id: 'post_workout', label: 'Pré / Pós-Treino', iconBg: 'bg-indigo-100 text-indigo-700' },
-  { id: 'snack', label: 'Lanches', iconBg: 'bg-sky-100 text-sky-700' },
-  { id: 'dinner', label: 'Jantar', iconBg: 'bg-violet-100 text-violet-700' },
-];
+const MEAL_TYPE_BADGES: Record<MealType, string> = {
+  breakfast: 'Café',
+  lunch: 'Almoço',
+  post_workout: 'Pós-Treino',
+  snack: 'Lanche',
+  dinner: 'Jantar',
+};
+
+const WEEKDAY_SHORT = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
+
+// Signature Cal AI Mini Macro Ring Component
+const MiniMacroRing: React.FC<{
+  valueLeft: number;
+  consumed: number;
+  target: number;
+  label: string;
+  strokeColor: string;
+  badgeBg: string;
+  icon: React.ReactNode;
+}> = ({ valueLeft, consumed, target, label, strokeColor, badgeBg, icon }) => {
+  const pct = Math.min(100, Math.round((consumed / Math.max(1, target)) * 100));
+  const r = 24;
+  const c = 2 * Math.PI * r;
+  const offset = c - (pct / 100) * c;
+
+  return (
+    <div className="flex flex-col justify-between rounded-[24px] border border-slate-200/70 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] sm:p-4">
+      <div>
+        <p className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl">
+          {valueLeft}g
+        </p>
+        <p className="text-[11px] font-medium text-slate-400">{label} rest.</p>
+      </div>
+
+      <div className="mt-3 flex items-center justify-center">
+        <div className="relative flex h-14 w-14 items-center justify-center">
+          <svg className="h-full w-full -rotate-90" viewBox="0 0 60 60">
+            <circle cx="30" cy="30" r={r} fill="none" stroke="#f1f5f9" strokeWidth="5.5" />
+            <circle
+              cx="30"
+              cy="30"
+              r={r}
+              fill="none"
+              stroke={strokeColor}
+              strokeWidth="5.5"
+              strokeLinecap="round"
+              strokeDasharray={c}
+              strokeDashoffset={offset}
+              className="transition-all duration-700 ease-out"
+            />
+          </svg>
+          <div
+            className={`absolute flex h-7 w-7 items-center justify-center rounded-full ${badgeBg}`}
+          >
+            {icon}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 export const OverviewHub: React.FC<OverviewHubProps> = ({
   profile,
@@ -143,193 +194,167 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   onResetHomeLayout,
   onNavigate,
   onOpenScannerForMealType,
-  onOpenAssistant,
+  onOpenQuickAdd,
 }) => {
   const [isEditingLayout, setIsEditingLayout] = useState(false);
   const [showMicros, setShowMicros] = useState(false);
   const [budgetTab, setBudgetTab] = useState<'eat' | 'avoid'>('eat');
-  const [showAllRecs, setShowAllRecs] = useState(false);
-  const [expandedCategories, setExpandedCategories] = useState<Record<string, boolean>>({});
+  const [showCategoryShortcuts, setShowCategoryShortcuts] = useState(false);
 
   const goalInfo = GOAL_META[profile.goal];
   const kcalPct = Math.min(100, Math.round((todayTotals.calories / activeDailyCalorieTarget) * 100));
   const remainingKcal = activeDailyCalorieTarget - todayTotals.calories;
-  const isToday = selectedDateKey === todayKey;
 
-  const hasOmsWarning =
-    dailyGuidance.consumedSodiumMg > dailyGuidance.maxSodiumMg * 0.85 ||
-    dailyGuidance.consumedSugarG > dailyGuidance.maxSugarG * 0.85;
+  // Build 7-day strip centered/ending on today (6 days back -> today, or around selectedDateKey)
+  const weekDays = useMemo(() => {
+    const anchor = selectedDateKey < shiftDateKey(todayKey, -6) ? selectedDateKey : todayKey;
+    const days: { dateKey: string; dayNum: string; weekLetter: string; isSelected: boolean; isToday: boolean }[] = [];
+    for (let i = 6; i >= 0; i--) {
+      const dk = shiftDateKey(anchor, -i);
+      const [y, m, d] = dk.split('-').map(Number);
+      const dt = new Date(y, (m || 1) - 1, d || 1);
+      days.push({
+        dateKey: dk,
+        dayNum: String(d).padStart(2, '0'),
+        weekLetter: WEEKDAY_SHORT[dt.getDay()],
+        isSelected: dk === selectedDateKey,
+        isToday: dk === todayKey,
+      });
+    }
+    return days;
+  }, [selectedDateKey, todayKey]);
 
-  const radius = 62;
-  const circumference = 2 * Math.PI * radius;
-  const strokeDashoffset = circumference - (kcalPct / 100) * circumference;
+  const mainRadius = 46;
+  const mainCircumference = 2 * Math.PI * mainRadius;
+  const mainOffset = mainCircumference - (kcalPct / 100) * mainCircumference;
 
   const targetWaterCups = Math.max(6, Math.round((dietPlan.waterLiters * 1000) / 250));
   const waterLitersConsumed = ((waterCupsToday * 250) / 1000).toFixed(2);
 
-  const macroBars = [
-    {
-      label: 'Proteína',
-      current: todayTotals.proteinG,
-      target: dietPlan.proteinG,
-      color: 'bg-emerald-500',
-      track: 'bg-emerald-100',
-      text: 'text-emerald-700',
-    },
-    {
-      label: 'Carboidratos',
-      current: todayTotals.carbsG,
-      target: dietPlan.carbsG,
-      color: 'bg-amber-500',
-      track: 'bg-amber-100',
-      text: 'text-amber-700',
-    },
-    {
-      label: 'Gorduras',
-      current: todayTotals.fatG,
-      target: dietPlan.fatG,
-      color: 'bg-violet-500',
-      track: 'bg-violet-100',
-      text: 'text-violet-700',
-    },
-  ];
-
-  const toggleCategoryOpen = (catId: string, currentlyHasMeals: boolean) => {
-    setExpandedCategories((prev) => {
-      const current = prev[catId] ?? currentlyHasMeals;
-      return { ...prev, [catId]: !current };
-    });
-  };
+  const proteinLeft = Math.max(0, Math.round(dietPlan.proteinG - todayTotals.proteinG));
+  const carbsLeft = Math.max(0, Math.round(dietPlan.carbsG - todayTotals.carbsG));
+  const fatLeft = Math.max(0, Math.round(dietPlan.fatG - todayTotals.fatG));
 
   const renderWidget = (widgetId: HomeWidgetId) => {
     switch (widgetId) {
       case 'calories_macros':
         return (
-          <section
-            key={widgetId}
-            className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
-          >
-            {/* Unified Header: Goal Selector + Treino/Descanso Pill */}
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3.5">
+          <section key={widgetId} className="space-y-3">
+            {/* Subtle Goal + Day Type Strip */}
+            <div className="flex items-center justify-between px-1">
               <div className="flex items-center gap-2">
                 <select
                   value={profile.goal}
                   onChange={(e) => onUpdateGoal(e.target.value as GoalType)}
                   aria-label="Objetivo ativo"
-                  className="cursor-pointer rounded-xl border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-extrabold text-slate-900 focus:border-emerald-500 focus:outline-none"
+                  className="cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-800 shadow-2xs focus:outline-none"
                 >
                   {(Object.keys(GOAL_META) as GoalType[]).map((g) => (
                     <option key={g} value={g}>
-                      Objetivo: {GOAL_META[g].shortLabel}
+                      {GOAL_META[g].shortLabel}
                     </option>
                   ))}
                 </select>
+
+                <button
+                  type="button"
+                  onClick={() => onToggleTrainingDay(!isTrainingDay)}
+                  className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs transition hover:bg-slate-50"
+                >
+                  {isTrainingDay
+                    ? `Dia de Treino · ${dietPlan.trainingDayCalories} kcal`
+                    : `Descanso · ${dietPlan.restDayCalories} kcal`}
+                </button>
               </div>
 
-              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-[11px] font-bold">
-                <button
-                  type="button"
-                  onClick={() => onToggleTrainingDay(true)}
-                  className={`rounded-lg px-2.5 py-1 transition ${
-                    isTrainingDay ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  Treino ({dietPlan.trainingDayCalories})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToggleTrainingDay(false)}
-                  className={`rounded-lg px-2.5 py-1 transition ${
-                    !isTrainingDay ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-500'
-                  }`}
-                >
-                  Descanso ({dietPlan.restDayCalories})
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() => setIsEditingLayout((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
+                  isEditingLayout
+                    ? 'bg-slate-950 text-white'
+                    : 'text-slate-400 hover:bg-slate-200/60 hover:text-slate-700'
+                }`}
+              >
+                <LayoutGrid className="h-3 w-3" />
+                {isEditingLayout ? 'Pronto' : 'Módulos'}
+              </button>
             </div>
 
-            {/* Ring + Macros (MacroFactor / Lifesum clean single-glance card) */}
-            <div className="mt-5 flex flex-col items-center gap-6 sm:flex-row">
-              <div className="relative flex h-40 w-40 shrink-0 items-center justify-center">
-                <svg className="h-full w-full -rotate-90" viewBox="0 0 150 150">
-                  <circle cx="75" cy="75" r={radius} fill="none" stroke="#f1f5f9" strokeWidth="13" />
+            {/* Signature Cal AI Hero Card: Giant Calories Left + Black Ring */}
+            <div className="flex items-center justify-between rounded-[28px] border border-slate-200/70 bg-white px-6 py-6 shadow-[0_4px_20px_rgba(15,23,42,0.04)] sm:px-8">
+              <div>
+                <p
+                  className={`text-4xl font-extrabold tracking-tight sm:text-5xl ${
+                    remainingKcal < -150 ? 'text-rose-600' : 'text-slate-950'
+                  }`}
+                >
+                  {Math.abs(remainingKcal)}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-slate-400 sm:text-sm">
+                  {remainingKcal >= 0 ? 'Calorias restantes' : 'Calorias acima da meta'}
+                </p>
+                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
+                  Consumido: <strong className="text-slate-900">{todayTotals.calories}</strong> /{' '}
+                  {activeDailyCalorieTarget} kcal
+                </p>
+              </div>
+
+              <div className="relative flex h-28 w-28 shrink-0 items-center justify-center sm:h-32 sm:w-32">
+                <svg className="h-full w-full -rotate-90" viewBox="0 0 112 112">
+                  <circle cx="56" cy="56" r={mainRadius} fill="none" stroke="#f1f5f9" strokeWidth="9" />
                   <circle
-                    cx="75"
-                    cy="75"
-                    r={radius}
+                    cx="56"
+                    cy="56"
+                    r={mainRadius}
                     fill="none"
-                    stroke={remainingKcal < -150 ? '#f43f5e' : '#10b981'}
-                    strokeWidth="13"
+                    stroke={remainingKcal < -150 ? '#e11d48' : '#0f172a'}
+                    strokeWidth="9"
                     strokeLinecap="round"
-                    strokeDasharray={circumference}
-                    strokeDashoffset={strokeDashoffset}
+                    strokeDasharray={mainCircumference}
+                    strokeDashoffset={mainOffset}
                     className="transition-all duration-700 ease-out"
                   />
                 </svg>
-                <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-                  <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    {remainingKcal >= 0 ? 'Restam' : 'Excedeu'}
-                  </span>
-                  <span
-                    className={`text-3xl font-extrabold tracking-tight ${
-                      remainingKcal < -150 ? 'text-rose-600' : 'text-slate-900'
-                    }`}
-                  >
-                    {Math.abs(remainingKcal)}
-                  </span>
-                  <span className="text-[11px] font-medium text-slate-500">
-                    consumiu {todayTotals.calories} kcal
-                  </span>
+                <div className="absolute flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-900">
+                  <Flame className="h-5 w-5 fill-slate-900" />
                 </div>
               </div>
-
-              <div className="w-full flex-1 space-y-3.5">
-                {macroBars.map((macro) => {
-                  const pct = Math.min(100, Math.round((macro.current / macro.target) * 100));
-                  const left = Math.max(0, Math.round(macro.target - macro.current));
-                  return (
-                    <div key={macro.label} className="space-y-1">
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="font-semibold text-slate-700">{macro.label}</span>
-                        <span className="font-medium text-slate-500">
-                          <strong className={macro.text}>{Math.round(macro.current)}g</strong> /{' '}
-                          {macro.target}g <span className="text-slate-400">({left}g rest.)</span>
-                        </span>
-                      </div>
-                      <div className={`h-2 w-full overflow-hidden rounded-full ${macro.track}`}>
-                        <div
-                          className={`h-full rounded-full ${macro.color} transition-all duration-500`}
-                          style={{ width: `${pct}%` }}
-                        />
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
             </div>
 
-            {/* Cal AI-style Primary Quick Actions */}
-            <div className="mt-5 grid grid-cols-2 gap-2.5">
-              <button
-                type="button"
-                onClick={() => onNavigate('scanner')}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-4 py-3 text-xs font-extrabold text-white shadow-sm shadow-emerald-600/20 transition hover:bg-emerald-700"
-              >
-                <Camera className="h-4 w-4" />
-                Foto / Galeria
-              </button>
-              <button
-                type="button"
-                onClick={onOpenAssistant}
-                className="flex items-center justify-center gap-2 rounded-2xl bg-slate-900 px-4 py-3 text-xs font-extrabold text-white transition hover:bg-slate-800"
-              >
-                <MessageSquareText className="h-4 w-4 text-emerald-400" />
-                Chat IA / Texto
-              </button>
+            {/* Signature Cal AI 3 Mini Macro Rings */}
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              <MiniMacroRing
+                valueLeft={proteinLeft}
+                consumed={todayTotals.proteinG}
+                target={dietPlan.proteinG}
+                label="Proteína"
+                strokeColor="#ef4444"
+                badgeBg="bg-rose-50 text-rose-500"
+                icon={<Flame className="h-3.5 w-3.5" />}
+              />
+              <MiniMacroRing
+                valueLeft={carbsLeft}
+                consumed={todayTotals.carbsG}
+                target={dietPlan.carbsG}
+                label="Carboidratos"
+                strokeColor="#f59e0b"
+                badgeBg="bg-amber-50 text-amber-600"
+                icon={<Wheat className="h-3.5 w-3.5" />}
+              />
+              <MiniMacroRing
+                valueLeft={fatLeft}
+                consumed={todayTotals.fatG}
+                target={dietPlan.fatG}
+                label="Gorduras"
+                strokeColor="#3b82f6"
+                badgeBg="bg-sky-50 text-sky-600"
+                icon={<Droplets className="h-3.5 w-3.5" />}
+              />
             </div>
 
-            {/* Cronometer-style Collapsible Micronutrients Drawer */}
-            <div className="mt-4 border-t border-slate-100 pt-3">
+            {/* Optional Subtle Health / Micronutrients Pill */}
+            <div className="rounded-2xl border border-slate-200/60 bg-white px-4 py-2.5">
               <button
                 type="button"
                 onClick={() => setShowMicros((v) => !v)}
@@ -337,56 +362,29 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               >
                 <span className="inline-flex items-center gap-1.5">
                   <Leaf className="h-3.5 w-3.5 text-emerald-600" />
-                  Qualidade & Micronutrientes (TACO · OMS · NOVA {dailyGuidance.inNaturaPct}% in natura)
-                  {hasOmsWarning && (
-                    <span className="rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-700">
-                      Atenção OMS
-                    </span>
-                  )}
+                  Saúde OMS & TACO · {dailyGuidance.inNaturaPct}% in natura
                 </span>
-                {showMicros || hasOmsWarning ? (
-                  <ChevronUp className="h-4 w-4" />
-                ) : (
-                  <ChevronDown className="h-4 w-4" />
-                )}
+                {showMicros ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
               </button>
 
-              {(showMicros || hasOmsWarning) && (
-                <div className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                  <div className="rounded-2xl bg-slate-50 p-2.5">
-                    <p className="text-[10px] font-bold uppercase text-slate-400">Fibras (DRI)</p>
-                    <p className="mt-0.5 text-xs font-extrabold text-slate-900">
-                      {dailyGuidance.consumedFiberG}g / {dailyGuidance.targetFiberG}g
+              {showMicros && (
+                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center">
+                  <div className="rounded-xl bg-slate-50 p-2">
+                    <p className="text-[10px] font-semibold text-slate-400">Fibras</p>
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {dailyGuidance.consumedFiberG}/{dailyGuidance.targetFiberG}g
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-slate-50 p-2.5">
-                    <p className="text-[10px] font-bold uppercase text-slate-400">Sódio (OMS)</p>
-                    <p
-                      className={`mt-0.5 text-xs font-extrabold ${
-                        dailyGuidance.consumedSodiumMg > dailyGuidance.maxSodiumMg
-                          ? 'text-rose-600'
-                          : 'text-slate-900'
-                      }`}
-                    >
-                      {dailyGuidance.consumedSodiumMg} / 2000 mg
+                  <div className="rounded-xl bg-slate-50 p-2">
+                    <p className="text-[10px] font-semibold text-slate-400">Sódio</p>
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {dailyGuidance.consumedSodiumMg}/2000mg
                     </p>
                   </div>
-                  <div className="rounded-2xl bg-slate-50 p-2.5">
-                    <p className="text-[10px] font-bold uppercase text-slate-400">Açúcar (OMS)</p>
-                    <p
-                      className={`mt-0.5 text-xs font-extrabold ${
-                        dailyGuidance.consumedSugarG > dailyGuidance.maxSugarG
-                          ? 'text-rose-600'
-                          : 'text-slate-900'
-                      }`}
-                    >
-                      {dailyGuidance.consumedSugarG}g / {dailyGuidance.maxSugarG}g
-                    </p>
-                  </div>
-                  <div className="rounded-2xl bg-emerald-50/70 p-2.5">
-                    <p className="text-[10px] font-bold uppercase text-emerald-700">In Natura</p>
-                    <p className="mt-0.5 text-xs font-extrabold text-emerald-900">
-                      {dailyGuidance.inNaturaPct}% NOVA 1-2
+                  <div className="rounded-xl bg-slate-50 p-2">
+                    <p className="text-[10px] font-semibold text-slate-400">Açúcar</p>
+                    <p className="text-xs font-extrabold text-slate-900">
+                      {dailyGuidance.consumedSugarG}/{dailyGuidance.maxSugarG}g
                     </p>
                   </div>
                 </div>
@@ -397,308 +395,245 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
 
       case 'diary':
         return (
-          <section
-            key={widgetId}
-            className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div>
-                <h2 className="text-base font-bold text-slate-900">
-                  Diário Alimentar — {formatDateFriendly(selectedDateKey)}
-                </h2>
-                <p className="text-xs text-slate-500">
-                  {todayMeals.length === 0
-                    ? 'Toque no + da refeição para adicionar'
-                    : `${todayMeals.length} registro(s) · ${todayTotals.calories} kcal no dia`}
-                </p>
-              </div>
+          <section key={widgetId} className="space-y-3 pt-1">
+            <div className="flex items-center justify-between px-1">
+              <h2 className="text-base font-extrabold tracking-tight text-slate-950">
+                Registrado {formatDateFriendly(selectedDateKey).toLowerCase()}
+              </h2>
+              <button
+                type="button"
+                onClick={() => setShowCategoryShortcuts((v) => !v)}
+                className="text-xs font-bold text-slate-500 hover:text-slate-900"
+              >
+                {showCategoryShortcuts ? 'Ocultar horários' : '+ Por refeição'}
+              </button>
             </div>
 
-            {/* Lifesum-inspired sleek 1-line meal rows (only expands when populated or tapped!) */}
-            <div className="mt-4 divide-y divide-slate-100 rounded-2xl border border-slate-200/80 bg-slate-50/40">
-              {DIARY_CATEGORIES.map((cat) => {
-                const catMeals = todayMeals.filter((m) => m.mealType === cat.id);
-                const catKcal = catMeals.reduce((acc, m) => acc + m.totalCalories, 0);
-                const catP = Math.round(catMeals.reduce((acc, m) => acc + m.totalProteinG, 0));
-                const isOpen = expandedCategories[cat.id] ?? catMeals.length > 0;
+            {showCategoryShortcuts && (
+              <div className="flex gap-1.5 overflow-x-auto pb-1">
+                {(Object.keys(MEAL_TYPE_BADGES) as MealType[]).map((mt) => (
+                  <button
+                    key={mt}
+                    type="button"
+                    onClick={() => onOpenScannerForMealType(mt)}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-950 hover:text-white"
+                  >
+                    <Plus className="h-3 w-3" />
+                    {MEAL_TYPE_BADGES[mt]}
+                  </button>
+                ))}
+              </div>
+            )}
 
-                return (
-                  <div key={cat.id} className="p-3 sm:px-4">
-                    <div className="flex items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={() => toggleCategoryOpen(cat.id, catMeals.length > 0)}
-                        className="flex min-w-0 flex-1 items-center gap-3 text-left"
-                      >
-                        <div
-                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${cat.iconBg}`}
-                        >
-                          <Utensils className="h-4 w-4" />
+            {/* Signature Cal AI Clean Meal Feed */}
+            {todayMeals.length === 0 ? (
+              <button
+                type="button"
+                onClick={onOpenQuickAdd}
+                className="flex w-full flex-col items-center justify-center rounded-[28px] border border-dashed border-slate-300 bg-white/80 px-6 py-9 text-center transition hover:border-slate-900 hover:bg-white"
+              >
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-950 text-white shadow-md">
+                  <Camera className="h-5 w-5" />
+                </div>
+                <p className="mt-3 text-sm font-extrabold text-slate-900">
+                  Você ainda não registrou nenhuma refeição
+                </p>
+                <p className="mt-1 text-xs text-slate-400">
+                  Toque aqui ou no botão <strong>+</strong> para tirar uma foto, abrir a galeria ou buscar na TACO
+                </p>
+              </button>
+            ) : (
+              <div className="space-y-2.5">
+                {todayMeals.map((meal) => {
+                  const isFavorited = favorites.some(
+                    (f) =>
+                      f.title.toLowerCase() === meal.dishTitle.toLowerCase() &&
+                      f.totalCalories === meal.totalCalories
+                  );
+                  return (
+                    <div
+                      key={meal.id}
+                      className="flex items-center gap-3.5 rounded-[24px] border border-slate-200/70 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+                    >
+                      {meal.imageUrl ? (
+                        <img
+                          src={meal.imageUrl}
+                          alt={meal.dishTitle}
+                          className="h-16 w-16 shrink-0 rounded-2xl object-cover"
+                        />
+                      ) : (
+                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
+                          <Utensils className="h-6 w-6" />
                         </div>
-                        <div className="min-w-0">
-                          <p className="truncate text-xs font-extrabold text-slate-900">
-                            {cat.label}
-                          </p>
-                          <p className="text-[11px] text-slate-500">
-                            {catMeals.length > 0
-                              ? `${catKcal} kcal · ${catP}g prot (${catMeals.length})`
-                              : '0 kcal'}
-                          </p>
-                        </div>
-                      </button>
+                      )}
 
-                      <div className="flex items-center gap-1.5">
-                        {catMeals.length > 0 && (
-                          <button
-                            type="button"
-                            onClick={() => toggleCategoryOpen(cat.id, catMeals.length > 0)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-100"
-                            aria-label="Expandir categoria"
-                          >
-                            {isOpen ? (
-                              <ChevronUp className="h-4 w-4" />
-                            ) : (
-                              <ChevronDown className="h-4 w-4" />
-                            )}
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onOpenScannerForMealType(cat.id)}
-                          className="flex h-8 w-8 items-center justify-center rounded-xl bg-white text-emerald-700 shadow-2xs ring-1 ring-slate-200 transition hover:bg-emerald-600 hover:text-white hover:ring-emerald-600"
-                          title={`Adicionar em ${cat.label}`}
-                          aria-label={`Adicionar em ${cat.label}`}
-                        >
-                          <Plus className="h-4 w-4" />
-                        </button>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <p className="truncate text-sm font-extrabold text-slate-950">
+                            {meal.dishTitle}
+                          </p>
+                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                            {MEAL_TYPE_BADGES[meal.mealType]} · {meal.timestamp}
+                          </span>
+                        </div>
+
+                        <p className="mt-1 flex items-center gap-1 text-sm font-extrabold text-slate-950">
+                          <Flame className="h-3.5 w-3.5 fill-slate-950 text-slate-950" />
+                          {meal.totalCalories} kcal
+                        </p>
+
+                        <div className="mt-1 flex items-center justify-between">
+                          <div className="flex items-center gap-2.5 text-[11px] font-semibold text-slate-500">
+                            <span className="text-rose-600">P {Math.round(meal.totalProteinG)}g</span>
+                            <span className="text-amber-600">C {Math.round(meal.totalCarbsG)}g</span>
+                            <span className="text-sky-600">G {Math.round(meal.totalFatG)}g</span>
+                          </div>
+
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => onFavoriteFromMeal(meal)}
+                              className={`rounded-lg p-1 transition ${
+                                isFavorited
+                                  ? 'text-amber-500'
+                                  : 'text-slate-300 hover:text-amber-500'
+                              }`}
+                              aria-label="Salvar nos favoritos"
+                            >
+                              <Star className={`h-3.5 w-3.5 ${isFavorited ? 'fill-amber-500' : ''}`} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onRemoveMeal(meal.id)}
+                              className="rounded-lg p-1 text-slate-300 transition hover:text-rose-600"
+                              aria-label="Remover refeição"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </div>
                       </div>
                     </div>
-
-                    {isOpen && catMeals.length > 0 && (
-                      <div className="mt-2.5 space-y-2 pl-0 sm:pl-12">
-                        {catMeals.map((meal) => {
-                          const isFavorited = favorites.some(
-                            (f) =>
-                              f.title.toLowerCase() === meal.dishTitle.toLowerCase() &&
-                              f.totalCalories === meal.totalCalories
-                          );
-                          return (
-                            <div
-                              key={meal.id}
-                              className="flex items-center justify-between gap-2.5 rounded-xl border border-slate-200/80 bg-white p-2.5"
-                            >
-                              <div className="flex min-w-0 items-center gap-2.5">
-                                {meal.imageUrl && (
-                                  <img
-                                    src={meal.imageUrl}
-                                    alt={meal.dishTitle}
-                                    className="h-10 w-10 shrink-0 rounded-lg object-cover"
-                                  />
-                                )}
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-bold text-slate-900">
-                                    {meal.dishTitle}
-                                  </p>
-                                  <p className="truncate text-[10px] text-slate-500">
-                                    P {Math.round(meal.totalProteinG)}g · C{' '}
-                                    {Math.round(meal.totalCarbsG)}g · G{' '}
-                                    {Math.round(meal.totalFatG)}g
-                                  </p>
-                                </div>
-                              </div>
-
-                              <div className="flex shrink-0 items-center gap-1">
-                                <span className="mr-1 text-xs font-extrabold text-slate-900">
-                                  {meal.totalCalories} kcal
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => onFavoriteFromMeal(meal)}
-                                  className={`rounded-lg p-1.5 transition ${
-                                    isFavorited
-                                      ? 'text-amber-500'
-                                      : 'text-slate-300 hover:text-amber-500'
-                                  }`}
-                                  aria-label="Favoritar"
-                                >
-                                  <Star className={`h-3.5 w-3.5 ${isFavorited ? 'fill-amber-500' : ''}`} />
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onRemoveMeal(meal.id)}
-                                  className="rounded-lg p-1.5 text-slate-300 transition hover:text-rose-600"
-                                  aria-label="Remover refeição"
-                                >
-                                  <Trash2 className="h-3.5 w-3.5" />
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </section>
         );
 
-      case 'smart_budget': {
-        const visibleRecs = showAllRecs
-          ? dailyGuidance.canEatNow
-          : dailyGuidance.canEatNow.slice(0, 3);
-
+      case 'smart_budget':
         return (
           <section
             key={widgetId}
-            className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6"
+            className="rounded-[26px] border border-slate-200/70 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] sm:p-5"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-bold text-slate-900">Guia do Saldo de Hoje</h2>
-                <p className="text-xs text-slate-500">{dailyGuidance.statusHeadline}</p>
+                <h2 className="text-sm font-extrabold text-slate-950">Sugestões para o Saldo</h2>
+                <p className="text-[11px] text-slate-400">Baseado na TACO e no que você já come</p>
               </div>
 
-              {/* Clean Segmented Switcher instead of stacking 10 cards */}
-              <div className="inline-flex rounded-xl bg-slate-100 p-1 text-xs font-bold">
+              <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
                 <button
                   type="button"
                   onClick={() => setBudgetTab('eat')}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 transition ${
-                    budgetTab === 'eat'
-                      ? 'bg-white text-emerald-800 shadow-2xs'
-                      : 'text-slate-600'
+                  className={`rounded-full px-3 py-1 transition ${
+                    budgetTab === 'eat' ? 'bg-slate-950 text-white' : 'text-slate-500'
                   }`}
                 >
-                  <CheckCircle2 className="h-3.5 w-3.5" />
                   Pode Comer
                 </button>
                 <button
                   type="button"
                   onClick={() => setBudgetTab('avoid')}
-                  className={`inline-flex items-center gap-1 rounded-lg px-3 py-1 transition ${
-                    budgetTab === 'avoid' ? 'bg-white text-rose-700 shadow-2xs' : 'text-slate-600'
+                  className={`rounded-full px-3 py-1 transition ${
+                    budgetTab === 'avoid' ? 'bg-rose-600 text-white' : 'text-slate-500'
                   }`}
                 >
-                  <ShieldAlert className="h-3.5 w-3.5" />
-                  Evitar ({dailyGuidance.avoidNow.length})
+                  Evitar
                 </button>
               </div>
             </div>
 
             {budgetTab === 'eat' ? (
-              <div className="mt-4 space-y-2.5">
-                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                  {visibleRecs.map((rec) => (
-                    <div
-                      key={rec.id}
-                      className="flex flex-col justify-between rounded-2xl border border-emerald-200/70 bg-emerald-50/40 p-3.5"
-                    >
-                      <div>
-                        <div className="flex items-start justify-between gap-2">
-                          <p className="text-xs font-extrabold text-slate-900">{rec.name}</p>
-                          <span className="shrink-0 rounded-lg bg-white px-2 py-0.5 text-[11px] font-extrabold text-emerald-800 shadow-2xs">
-                            {rec.calories} kcal
-                          </span>
-                        </div>
-                        <p className="mt-0.5 text-[11px] text-slate-600">
-                          {rec.portionLabel} · P {Math.round(rec.proteinG)}g
-                        </p>
-                        {rec.fromUserHabit && (
-                          <span className="mt-1 inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
-                            <Star className="h-2.5 w-2.5 fill-amber-500" /> Do seu hábito
-                          </span>
-                        )}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => onQuickLogRecommendation(rec)}
-                        className="mt-3 flex w-full items-center justify-center gap-1 rounded-xl bg-emerald-600 py-1.5 text-[11px] font-bold text-white transition hover:bg-emerald-700"
-                      >
-                        <Plus className="h-3.5 w-3.5" />
-                        Somar ao Diário
-                      </button>
-                    </div>
-                  ))}
-                </div>
-
-                {dailyGuidance.canEatNow.length > 3 && (
-                  <button
-                    type="button"
-                    onClick={() => setShowAllRecs((v) => !v)}
-                    className="w-full pt-1 text-center text-xs font-bold text-emerald-700 hover:underline"
+              <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
+                {dailyGuidance.canEatNow.slice(0, 3).map((rec) => (
+                  <div
+                    key={rec.id}
+                    className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3"
                   >
-                    {showAllRecs
-                      ? 'Mostrar menos sugestões'
-                      : `Ver mais ${dailyGuidance.canEatNow.length - 3} sugestões TACO`}
-                  </button>
-                )}
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-bold text-slate-900">{rec.name}</p>
+                      <p className="text-[11px] font-semibold text-slate-500">
+                        {rec.calories} kcal · P {Math.round(rec.proteinG)}g
+                        {rec.fromUserHabit ? ' · ★ hábito' : ''}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onQuickLogRecommendation(rec)}
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-950 text-white transition hover:bg-slate-800"
+                      aria-label={`Adicionar ${rec.name}`}
+                    >
+                      <Plus className="h-4 w-4" />
+                    </button>
+                  </div>
+                ))}
               </div>
             ) : (
-              <div className="mt-4 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-                {dailyGuidance.avoidNow.map((alert) => (
+              <div className="mt-3 space-y-2">
+                {dailyGuidance.avoidNow.slice(0, 3).map((alert) => (
                   <div
                     key={alert.id}
-                    className={`rounded-2xl border p-3.5 ${
-                      alert.severity === 'block'
-                        ? 'border-rose-200 bg-rose-50/70'
-                        : 'border-amber-200 bg-amber-50/60'
-                    }`}
+                    className="flex items-start gap-2.5 rounded-2xl border border-rose-100 bg-rose-50/50 p-3"
                   >
-                    <div className="flex items-start justify-between gap-2">
-                      <p className="text-xs font-extrabold text-slate-900">{alert.title}</p>
-                      <span className="shrink-0 rounded-full bg-white px-2 py-0.5 text-[10px] font-bold text-slate-700">
-                        {alert.basis}
-                      </span>
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <div>
+                      <p className="text-xs font-bold text-slate-900">{alert.title}</p>
+                      <p className="text-[11px] text-slate-500">{alert.reason}</p>
                     </div>
-                    <p className="mt-1 text-[11px] leading-relaxed text-slate-600">{alert.reason}</p>
                   </div>
                 ))}
               </div>
             )}
           </section>
         );
-      }
 
       case 'favorites':
         if (favorites.length === 0) return null;
         return (
           <section
             key={widgetId}
-            className="rounded-3xl border border-amber-200/80 bg-gradient-to-r from-amber-50/80 to-white p-4 shadow-2xs sm:p-5"
+            className="rounded-[26px] border border-slate-200/70 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
           >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
-                <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-800">
-                  Comer Novamente (1 toque)
-                </h2>
-              </div>
+            <div className="flex items-center justify-between">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+                <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+                Repetir Favorito
+              </span>
               <button
                 type="button"
                 onClick={() => onNavigate('scanner')}
-                className="text-xs font-bold text-amber-800 hover:underline"
+                className="text-[11px] font-bold text-slate-400 hover:text-slate-900"
               >
-                Ver todos ({favorites.length})
+                Ver todos
               </button>
             </div>
-            <div className="mt-2.5 flex gap-2.5 overflow-x-auto pb-1">
+            <div className="mt-2.5 flex gap-2 overflow-x-auto pb-1">
               {favorites.slice(0, 6).map((fav) => (
                 <button
                   key={fav.id}
                   type="button"
                   onClick={() => onLogFavorite(fav)}
-                  className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-amber-200 bg-white px-3 py-2 text-left shadow-2xs transition hover:border-amber-400"
+                  className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-left transition hover:border-slate-900 hover:bg-white"
                 >
                   <div>
                     <p className="text-xs font-bold text-slate-900">{fav.title}</p>
-                    <p className="text-[10px] font-semibold text-amber-700">
+                    <p className="text-[10px] font-semibold text-slate-500">
                       {fav.totalCalories} kcal · P {Math.round(fav.totalProteinG)}g
                     </p>
                   </div>
-                  <Plus className="h-4 w-4 text-emerald-600" />
+                  <Plus className="h-3.5 w-3.5 text-slate-900" />
                 </button>
               ))}
             </div>
@@ -709,91 +644,70 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         return (
           <section
             key={widgetId}
-            className="rounded-3xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5"
+            className="flex items-center justify-between rounded-[26px] border border-slate-200/70 bg-white px-5 py-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
           >
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-100 text-sky-600">
-                  <Droplets className="h-4 w-4" />
-                </div>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Hidratação</h3>
-                  <p className="text-xs text-slate-500">
-                    {waterLitersConsumed}L de {dietPlan.waterLiters}L ({waterCupsToday}/
-                    {targetWaterCups} copos)
-                  </p>
-                </div>
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
+                <Droplets className="h-5 w-5" />
               </div>
-
-              <div className="flex items-center gap-1.5">
-                <button
-                  onClick={() => onUpdateWater(-1)}
-                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-slate-200 text-slate-600 transition hover:bg-slate-100"
-                  aria-label="Remover 1 copo de água"
-                >
-                  <Minus className="h-4 w-4" />
-                </button>
-                <button
-                  onClick={() => onUpdateWater(1)}
-                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-sky-500 text-white shadow-xs transition hover:bg-sky-600"
-                  aria-label="Adicionar 1 copo de água"
-                >
-                  <Plus className="h-4 w-4" />
-                </button>
+              <div>
+                <h3 className="text-sm font-extrabold text-slate-950">Água</h3>
+                <p className="text-xs text-slate-400">
+                  {waterLitersConsumed}L / {dietPlan.waterLiters}L ({waterCupsToday}/
+                  {targetWaterCups} copos)
+                </p>
               </div>
             </div>
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-sky-100">
-              <div
-                className="h-full rounded-full bg-sky-500 transition-all duration-300"
-                style={{
-                  width: `${Math.min(100, Math.round((waterCupsToday / targetWaterCups) * 100))}%`,
-                }}
-              />
+
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={() => onUpdateWater(-1)}
+                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:bg-slate-100"
+                aria-label="Remover 1 copo de água"
+              >
+                <Minus className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => onUpdateWater(1)}
+                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950 text-white transition hover:bg-slate-800"
+                aria-label="Adicionar 1 copo de água"
+              >
+                <Plus className="h-4 w-4" />
+              </button>
             </div>
           </section>
         );
 
       case 'weight_meta':
         return (
-          <section key={widgetId} className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <div className="flex items-center justify-between rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-100 text-sky-600">
-                  <Scale className="h-5 w-5" />
-                </div>
-                <div>
-                  <p className="text-xs font-semibold text-slate-500">Peso Atual</p>
-                  <p className="text-lg font-extrabold text-slate-900">{profile.weightKg} kg</p>
-                  <p className="text-[11px] text-slate-500">
-                    TMB {dietPlan.bmr} · GET {dietPlan.tdee} kcal
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('progress')}
-                className="rounded-xl bg-sky-50 px-3 py-2 text-xs font-bold text-sky-700 hover:bg-sky-100"
-              >
-                Tendência →
-              </button>
-            </div>
-
-            <div className="flex items-center justify-between rounded-3xl border border-amber-200/70 bg-amber-50/40 p-5 shadow-sm">
+          <section key={widgetId} className="grid grid-cols-2 gap-2.5">
+            <button
+              type="button"
+              onClick={() => onNavigate('progress')}
+              className="flex items-center justify-between rounded-[24px] border border-slate-200/70 bg-white p-4 text-left"
+            >
               <div>
-                <p className="text-xs font-bold text-amber-800">{goalInfo.shortLabel}</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-900">
-                  {dietPlan.targetCalories} kcal/dia
+                <p className="text-[11px] font-semibold text-slate-400">Peso Atual</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-950">
+                  {profile.weightKg} kg
                 </p>
-                <p className="text-[11px] text-slate-600">{dietPlan.weeklyPaceLabel}</p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('diet')}
-                className="rounded-xl bg-amber-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400"
-              >
-                Dieta
-              </button>
-            </div>
+              <Scale className="h-5 w-5 text-slate-400" />
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('diet')}
+              className="flex items-center justify-between rounded-[24px] border border-slate-200/70 bg-white p-4 text-left"
+            >
+              <div>
+                <p className="text-[11px] font-semibold text-slate-400">{goalInfo.shortLabel}</p>
+                <p className="mt-0.5 text-lg font-extrabold text-slate-950">
+                  {dietPlan.targetCalories} kcal
+                </p>
+              </div>
+              <ArrowRight className="h-5 w-5 text-slate-400" />
+            </button>
           </section>
         );
 
@@ -801,29 +715,27 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         return (
           <section
             key={widgetId}
-            className="rounded-3xl border border-indigo-200/80 bg-white p-5 shadow-sm"
+            className="rounded-[26px] border border-slate-200/70 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-indigo-100 text-indigo-700">
-                  <Dumbbell className="h-4 w-4" />
-                </div>
+                <Dumbbell className="h-4 w-4 text-slate-900" />
                 <div>
-                  <h2 className="text-sm font-bold text-slate-900">Treino Ideal Recomendado</h2>
-                  <p className="text-xs text-slate-500">
-                    {trainingPlan.styleName} ({profile.trainingDaysPerWeek}x/sem)
+                  <h2 className="text-sm font-extrabold text-slate-950">{trainingPlan.styleName}</h2>
+                  <p className="text-[11px] text-slate-400">
+                    Recomendado para sua dieta ({profile.trainingDaysPerWeek}x/sem)
                   </p>
                 </div>
               </div>
               <button
                 onClick={() => onNavigate('training')}
-                className="inline-flex items-center gap-1 rounded-xl bg-indigo-50 px-3 py-1.5 text-xs font-bold text-indigo-700 hover:bg-indigo-100"
+                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800 hover:bg-slate-200"
               >
-                Detalhes <ArrowRight className="h-3.5 w-3.5" />
+                Ver guia
               </button>
             </div>
-            <p className="mt-3 flex items-start gap-2 rounded-2xl bg-indigo-50/50 p-3 text-xs leading-relaxed text-indigo-950">
-              <Zap className="mt-0.5 h-4 w-4 shrink-0 text-indigo-600" />
+            <p className="mt-3 flex items-start gap-2 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
+              <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span>{trainingPlan.nutritionSynergy}</span>
             </p>
           </section>
@@ -835,92 +747,54 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   };
 
   return (
-    <div className="space-y-4 sm:space-y-5">
-      {/* Compact Top Bar: Date Switcher + Customize Modular Home */}
-      <div className="flex items-center justify-between gap-2 rounded-2xl border border-slate-200/80 bg-white px-3 py-2 shadow-2xs sm:px-4">
-        <div className="flex items-center gap-1.5">
+    <div className="mx-auto max-w-2xl space-y-4">
+      {/* Signature Cal AI 7-Day Horizontal Week Strip */}
+      <div className="flex items-center justify-between gap-1 rounded-[24px] border border-slate-200/70 bg-white px-2.5 py-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.02)] sm:px-4">
+        {weekDays.map((d) => (
           <button
+            key={d.dateKey}
             type="button"
-            onClick={() => onSelectDateKey(shiftDateKey(selectedDateKey, -1))}
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100"
-            aria-label="Dia anterior"
+            onClick={() => onSelectDateKey(d.dateKey)}
+            className={`flex flex-1 flex-col items-center justify-center rounded-2xl py-2 transition ${
+              d.isSelected
+                ? 'bg-slate-950 text-white shadow-sm'
+                : 'text-slate-500 hover:bg-slate-100'
+            }`}
           >
-            <ChevronLeft className="h-4 w-4" />
-          </button>
-
-          <label className="relative flex cursor-pointer items-center gap-1.5 rounded-xl bg-slate-50 px-2.5 py-1.5">
-            <Calendar className="h-3.5 w-3.5 text-emerald-600" />
-            <span className="text-xs font-extrabold text-slate-900">
-              {formatDateFriendly(selectedDateKey)}
-            </span>
-            <input
-              type="date"
-              value={selectedDateKey}
-              max={todayKey}
-              onChange={(e) => e.target.value && onSelectDateKey(e.target.value)}
-              className="w-5 cursor-pointer opacity-0"
-              aria-label="Escolher data"
-            />
-          </label>
-
-          <button
-            type="button"
-            disabled={isToday}
-            onClick={() => onSelectDateKey(shiftDateKey(selectedDateKey, 1))}
-            className="flex h-8 w-8 items-center justify-center rounded-xl text-slate-600 transition hover:bg-slate-100 disabled:opacity-30"
-            aria-label="Próximo dia"
-          >
-            <ChevronRight className="h-4 w-4" />
-          </button>
-
-          {!isToday && (
-            <button
-              type="button"
-              onClick={() => onSelectDateKey(todayKey)}
-              className="rounded-lg bg-emerald-50 px-2 py-1 text-[11px] font-bold text-emerald-700"
+            <span
+              className={`text-[10px] font-bold ${
+                d.isSelected ? 'text-slate-300' : 'text-slate-400'
+              }`}
             >
-              Hoje
-            </button>
-          )}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setIsEditingLayout((v) => !v)}
-          className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-            isEditingLayout
-              ? 'bg-emerald-600 text-white'
-              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-          }`}
-        >
-          <LayoutGrid className="h-3.5 w-3.5" />
-          <span>{isEditingLayout ? 'Pronto' : 'Módulos'}</span>
-        </button>
+              {d.weekLetter}
+            </span>
+            <span className="mt-0.5 text-xs font-extrabold sm:text-sm">{d.dayNum}</span>
+            {d.isToday && !d.isSelected && (
+              <span className="mt-0.5 h-1 w-1 rounded-full bg-slate-900" />
+            )}
+          </button>
+        ))}
       </div>
 
-      {/* Modular Home Editor Panel */}
+      {/* Modular Home Editor Drawer */}
       {isEditingLayout && (
-        <section className="rounded-3xl border-2 border-emerald-300 bg-emerald-50/40 p-4 shadow-sm sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+        <section className="rounded-[26px] border-2 border-slate-900 bg-white p-4 shadow-md">
+          <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-extrabold text-slate-900">
-                Tela Inicial Modular — Ative ou Reordene
-              </h3>
-              <p className="text-xs text-slate-600">
-                Deixe na tela apenas os cartões que você realmente usa no dia a dia.
-              </p>
+              <h3 className="text-sm font-extrabold text-slate-950">Personalizar Tela Inicial</h3>
+              <p className="text-[11px] text-slate-500">Mostre, oculte ou mude a ordem dos blocos.</p>
             </div>
             <button
               type="button"
               onClick={onResetHomeLayout}
-              className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
             >
-              <RotateCcw className="h-3.5 w-3.5" />
-              Layout enxuto padrão
+              <RotateCcw className="h-3 w-3" />
+              Padrão Cal AI
             </button>
           </div>
 
-          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-2">
+          <div className="mt-3 space-y-1.5">
             {homeLayout.map((widget, idx) => {
               const meta = WIDGET_META[widget.id];
               return (
@@ -928,21 +802,20 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                   key={widget.id}
                   className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 ${
                     widget.visible
-                      ? 'border-emerald-200 bg-white'
-                      : 'border-slate-200 bg-slate-100/80 opacity-70'
+                      ? 'border-slate-200 bg-slate-50/70'
+                      : 'border-slate-100 bg-slate-50/30 opacity-55'
                   }`}
                 >
                   <div className="min-w-0">
                     <p className="truncate text-xs font-bold text-slate-900">{meta.label}</p>
-                    <p className="truncate text-[10px] text-slate-500">{meta.desc}</p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => onMoveHomeWidget(widget.id, -1)}
-                      className="rounded-lg border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                      aria-label={`Mover ${meta.label} para cima`}
+                      className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 disabled:opacity-30"
+                      aria-label="Subir"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
                     </button>
@@ -950,8 +823,8 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                       type="button"
                       disabled={idx === homeLayout.length - 1}
                       onClick={() => onMoveHomeWidget(widget.id, 1)}
-                      className="rounded-lg border border-slate-200 p-1 text-slate-600 hover:bg-slate-100 disabled:opacity-30"
-                      aria-label={`Mover ${meta.label} para baixo`}
+                      className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 disabled:opacity-30"
+                      aria-label="Descer"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
                     </button>
@@ -960,12 +833,16 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                       onClick={() => onToggleHomeWidget(widget.id)}
                       className={`rounded-lg p-1.5 transition ${
                         widget.visible
-                          ? 'bg-emerald-100 text-emerald-700'
+                          ? 'bg-slate-950 text-white'
                           : 'bg-slate-200 text-slate-500'
                       }`}
-                      aria-label={widget.visible ? `Ocultar ${meta.label}` : `Mostrar ${meta.label}`}
+                      aria-label={widget.visible ? 'Ocultar' : 'Mostrar'}
                     >
-                      {widget.visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                      {widget.visible ? (
+                        <Eye className="h-3.5 w-3.5" />
+                      ) : (
+                        <EyeOff className="h-3.5 w-3.5" />
+                      )}
                     </button>
                   </div>
                 </div>
@@ -975,20 +852,21 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         </section>
       )}
 
-      {/* Dynamic Modular Home Widgets */}
-      <div className="space-y-4 sm:space-y-5">
+      {/* Render Active Widgets */}
+      <div className="space-y-4">
         {homeLayout.filter((w) => w.visible).map((w) => renderWidget(w.id))}
       </div>
 
       {homeLayout.every((w) => !w.visible) && (
-        <div className="rounded-3xl border border-dashed border-slate-300 bg-white p-8 text-center">
-          <p className="text-sm font-bold text-slate-700">Todos os cartões estão ocultos.</p>
+        <div className="rounded-[28px] border border-dashed border-slate-300 bg-white p-8 text-center">
+          <CheckCircle2 className="mx-auto h-6 w-6 text-slate-400" />
+          <p className="mt-2 text-sm font-bold text-slate-700">Todos os módulos estão ocultos.</p>
           <button
             type="button"
             onClick={onResetHomeLayout}
-            className="mt-3 rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white"
+            className="mt-3 rounded-full bg-slate-950 px-5 py-2 text-xs font-bold text-white"
           >
-            Restaurar layout enxuto
+            Restaurar padrão
           </button>
         </div>
       )}
