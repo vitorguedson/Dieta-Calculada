@@ -174,18 +174,38 @@ export function buildDailyBudgetGuidance(params: {
   }
 
   // Fill remaining slots with ready-to-eat TACO NOVA 1-2 foods aligned with missing macro & remaining calories
+  const nonReadyRawCategories = new Set([
+    'Carnes e derivados',
+    'Pescados e frutos do mar',
+    'Ovos e derivados',
+    'Leguminosas e derivados',
+  ]);
   const scoreTacoFood = (food: TacoFood): number => {
     if (food.novaGroup === 4) return -1;
     const lowerName = food.name.toLowerCase();
-    // Avoid recommending raw meats/ingredients as ready-to-eat suggestions
-    if (/\b(cru|crua|crus|cruas|farinha|fuba|polvilho|oleo|banha|margarina)\b/.test(lowerName)) {
+    // Exclude dry culinary flours/fats/spices/powders and raw meats/legumes/grains, while keeping fresh fruits & salads!
+    if (
+      /\b(farinha|fuba|fubá|polvilho|amido|oleo|óleo|banha|margarina|fermento|po|pó|desidratad\w*|infantil|tempero|extrato|caldo|coentro|salsa|cebolinha|alho|pimenta|canela|oregano|orégano|louro|colorau|cominho)\b/.test(
+        lowerName
+      ) ||
+      food.category === 'Miscelâneas' ||
+      food.category === 'Produtos açucarados'
+    ) {
+      return -1;
+    }
+    if (
+      /\b(cru|crua|crus|cruas)\b/.test(lowerName) &&
+      (nonReadyRawCategories.has(food.category) ||
+        (food.category === 'Cereais e derivados' && !lowerName.includes('aveia')))
+    ) {
       return -1;
     }
     const item = tacoToFoodItem(food);
     if (item.calories <= 15 || item.calories > maxAllowedForPick) return -1;
     if (usedNames.has(lowerName)) return -1;
 
-    let score = food.isEverydayPopular ? 60 : 10;
+    // Strongly prioritize real everyday Brazilian meals/snacks so exotic ingredients never outrank real food
+    let score = food.isEverydayPopular ? 240 : 15;
     if (priorityMacro === 'protein') score += item.proteinG * 4 - item.fatG;
     else if (priorityMacro === 'carbs') score += item.carbsG * 2 + (item.fiberG || 0) * 4;
     else if (priorityMacro === 'fat') score += item.fatG * 3 + (item.fiberG || 0) * 3;

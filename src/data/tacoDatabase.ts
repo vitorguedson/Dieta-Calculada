@@ -91,6 +91,8 @@ const OFFICIAL_TACO_SYNONYMS: Record<
   413: { aliases: ['sobrecoxa', 'coxa de frango'], portionGrams: 130, portionLabel: '1 unidade média (130g)', unitGrams: { unidade: 130 } },
   432: { aliases: ['lombo', 'porco', 'lombo suino'], portionGrams: 140, portionLabel: '1 porção média (140g)', unitGrams: { file: 140, fatia: 70 } },
   448: { aliases: ['iogurte', 'iogurte natural'], portionGrams: 170, portionLabel: '1 pote (170g)', unitGrams: { pote: 170, unidade: 170 } },
+  457: { aliases: ['leite desnatado', 'leite semidesnatado'], portionGrams: 200, portionLabel: '1 copo (200ml)', unitGrams: { xicara: 200, unidade: 200 } },
+  458: { aliases: ['leite', 'leite integral', 'copo de leite', 'cafe com leite'], portionGrams: 200, portionLabel: '1 copo (200ml)', unitGrams: { xicara: 200, unidade: 200 } },
   461: { aliases: ['queijo', 'queijo minas', 'queijo branco'], portionGrams: 40, portionLabel: '1 fatia média (40g)', unitGrams: { fatia: 30, colher: 25 } },
   488: { aliases: ['ovo', 'ovos', 'ovo cozido', 'ovo mexido', 'omelete'], portionGrams: 100, portionLabel: '2 unidades (100g)', unitGrams: { unidade: 50 } },
   490: { aliases: ['ovo frito'], portionGrams: 50, portionLabel: '1 unidade (50g)', unitGrams: { unidade: 50 } },

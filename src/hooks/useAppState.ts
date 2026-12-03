@@ -62,12 +62,12 @@ const DEFAULT_PROFILE: UserProfile = {
 
 export const DEFAULT_HOME_LAYOUT: HomeWidgetConfig[] = [
   { id: 'calories_macros', visible: true },
-  { id: 'smart_budget', visible: true },
   { id: 'diary', visible: true },
+  { id: 'smart_budget', visible: true },
   { id: 'favorites', visible: true },
-  { id: 'weight_meta', visible: true },
   { id: 'hydration', visible: true },
-  { id: 'training_rec', visible: true },
+  { id: 'weight_meta', visible: false },
+  { id: 'training_rec', visible: false },
 ];
 
 const DEFAULT_AI_CONFIG: AiProviderConfig = {

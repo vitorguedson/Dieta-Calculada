@@ -8,6 +8,7 @@ import { buildTacoGroundingContext } from '../data/tacoDatabase';
 export interface AnalysisContext {
   profile: UserProfile;
   diet: DietPlan;
+  activeTargetCalories?: number;
   consumedTodayKcal: number;
   consumedTodayProtein: number;
   apiKey?: string;
@@ -182,6 +183,10 @@ const MEAL_JSON_SCHEMA = {
           proteinG: { type: 'number', description: 'Proteínas em gramas' },
           carbsG: { type: 'number', description: 'Carboidratos em gramas' },
           fatG: { type: 'number', description: 'Gorduras em gramas' },
+          fiberG: { type: 'number', description: 'Fibras alimentares em gramas' },
+          sodiumMg: { type: 'number', description: 'Sódio estimado em miligramas (mg)' },
+          sugarG: { type: 'number', description: 'Açúcares em gramas' },
+          novaGroup: { type: 'number', description: 'Classificação NOVA de 1 (in natura) a 4 (ultraprocessado)' },
           confidence: { type: 'number', description: 'Confiança de 0 a 1' },
         },
         required: ['name', 'portionLabel', 'portionGrams', 'calories', 'proteinG', 'carbsG', 'fatG'],
@@ -189,7 +194,7 @@ const MEAL_JSON_SCHEMA = {
     },
     aiFeedback: {
       type: 'string',
-      description: 'Análise curta em 2 frases conectando o prato à meta de dieta e treino do usuário',
+      description: 'Análise curta em 2 frases conectando o prato à meta de dieta do usuário',
     },
     goalAlignment: {
       type: 'string',
@@ -205,8 +210,9 @@ export function evaluateAlignment(
   mealProtein: number,
   ctx: AnalysisContext
 ): { alignment: 'ideal' | 'atencao' | 'excesso'; feedback: string } {
-  const remainingAfter = ctx.diet.targetCalories - (ctx.consumedTodayKcal + mealCalories);
-  const mealShare = mealCalories / ctx.diet.targetCalories;
+  const effectiveTarget = ctx.activeTargetCalories || ctx.diet.targetCalories;
+  const remainingAfter = effectiveTarget - (ctx.consumedTodayKcal + mealCalories);
+  const mealShare = mealCalories / Math.max(1, effectiveTarget);
   const goalLabel = GOAL_META[ctx.profile.goal].shortLabel;
 
   if (remainingAfter < -250 || mealShare > 0.52) {
@@ -219,13 +225,13 @@ export function evaluateAlignment(
   if (mealProtein >= Math.round(ctx.diet.proteinG * 0.18)) {
     return {
       alignment: 'ideal',
-      feedback: `Excelente encaixe para ${goalLabel}! Entrega ${Math.round(mealProtein)}g de proteína de alto valor biológico, favorecendo sua recuperação muscular e mantendo você dentro da meta de ${ctx.diet.targetCalories} kcal/dia.`,
+      feedback: `Excelente encaixe para ${goalLabel}! Entrega ${Math.round(mealProtein)}g de proteína de alto valor biológico, favorecendo sua meta de ${effectiveTarget} kcal/dia.`,
     };
   }
 
   return {
     alignment: 'atencao',
-    feedback: `Boas calorias (${mealCalories} kcal), mas a proteína (${Math.round(mealProtein)}g) está um pouco abaixo do ideal por refeição para ${goalLabel}. Adicionar uma fonte magra (+15–20g de proteína) otimiza o resultado do seu treino.`,
+    feedback: `Boas calorias (${mealCalories} kcal), mas a proteína (${Math.round(mealProtein)}g) está abaixo do ideal por refeição para ${goalLabel}. Adicionar uma fonte magra (+15–20g de proteína) melhora a saciedade.`,
   };
 }
 
@@ -266,6 +272,13 @@ function parseAndValidateAiJson(rawText: string, source: 'gemini' | 'text-ai'): 
     proteinG: Number(it.proteinG.toFixed(1)),
     carbsG: Number(it.carbsG.toFixed(1)),
     fatG: Number(it.fatG.toFixed(1)),
+    fiberG: typeof it.fiberG === 'number' ? Number(it.fiberG.toFixed(1)) : undefined,
+    sodiumMg: typeof it.sodiumMg === 'number' ? Math.round(it.sodiumMg) : undefined,
+    sugarG: typeof it.sugarG === 'number' ? Number(it.sugarG.toFixed(1)) : undefined,
+    novaGroup:
+      it.novaGroup === 1 || it.novaGroup === 2 || it.novaGroup === 3 || it.novaGroup === 4
+        ? it.novaGroup
+        : undefined,
     confidence: typeof it.confidence === 'number' ? it.confidence : 0.9,
   }));
 

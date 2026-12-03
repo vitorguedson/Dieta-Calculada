@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import {
   LayoutDashboard,
   Camera,
@@ -9,6 +9,7 @@ import {
   Flame,
   Settings2,
   Bot,
+  Loader2,
 } from 'lucide-react';
 import { ActiveTab, MealLog, MealType } from './types';
 import { useAppState } from './hooks/useAppState';
@@ -16,11 +17,22 @@ import { GOAL_META } from './engine/nutritionEngine';
 import { getActiveProviderStatus } from './services/aiAssistantService';
 import { OverviewHub } from './components/OverviewHub';
 import { PlateScannerView } from './components/PlateScannerView';
-import { DietCalculatorView } from './components/DietCalculatorView';
-import { TrainingStyleView } from './components/TrainingStyleView';
-import { ProgressAnalyticsView } from './components/ProgressAnalyticsView';
-import { ApiKeyModal } from './components/ApiKeyModal';
-import { DietAiAssistantModal } from './components/DietAiAssistantModal';
+
+const DietCalculatorView = lazy(() =>
+  import('./components/DietCalculatorView').then((m) => ({ default: m.DietCalculatorView }))
+);
+const TrainingStyleView = lazy(() =>
+  import('./components/TrainingStyleView').then((m) => ({ default: m.TrainingStyleView }))
+);
+const ProgressAnalyticsView = lazy(() =>
+  import('./components/ProgressAnalyticsView').then((m) => ({ default: m.ProgressAnalyticsView }))
+);
+const ApiKeyModal = lazy(() =>
+  import('./components/ApiKeyModal').then((m) => ({ default: m.ApiKeyModal }))
+);
+const DietAiAssistantModal = lazy(() =>
+  import('./components/DietAiAssistantModal').then((m) => ({ default: m.DietAiAssistantModal }))
+);
 
 const NAV_ITEMS: {
   id: ActiveTab;
@@ -42,7 +54,7 @@ const NAV_ITEMS: {
     id: 'scanner',
     label: 'Foto & Registro',
     shortLabel: 'Registrar',
-    subtitle: 'IA · Texto · TACO',
+    subtitle: 'Câmera · Galeria · TACO',
     icon: <Camera className="h-5 w-5" />,
     activeColor: 'bg-emerald-600 text-white shadow-md shadow-emerald-600/20',
   },
@@ -141,11 +153,16 @@ export default function App() {
     setActiveTab('scanner');
   };
 
+  const tabFallback = (
+    <div className="flex min-h-[280px] items-center justify-center">
+      <Loader2 className="h-6 w-6 animate-spin text-emerald-600" />
+    </div>
+  );
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900">
       {/* Desktop Sidebar */}
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-72 flex-col border-r border-slate-200/80 bg-white px-5 py-6 lg:flex">
-        {/* Brand */}
         <div className="flex items-center gap-3 px-1">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-slate-900 text-emerald-400 shadow-md">
             <Flame className="h-6 w-6" />
@@ -160,7 +177,6 @@ export default function App() {
           </div>
         </div>
 
-        {/* Navigation */}
         <nav className="mt-7 flex-1 space-y-1.5">
           {NAV_ITEMS.map((item) => {
             const active = activeTab === item.id;
@@ -190,7 +206,6 @@ export default function App() {
           })}
         </nav>
 
-        {/* Live Daily Mini Summary Card in Sidebar */}
         <div className="space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50 p-4">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-bold uppercase tracking-wide text-slate-400">
@@ -249,15 +264,15 @@ export default function App() {
       </aside>
 
       {/* Mobile Top Header */}
-      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 bg-white/90 px-4 py-3 backdrop-blur-md lg:hidden">
+      <header className="sticky top-0 z-20 flex items-center justify-between border-b border-slate-200/80 bg-white/95 px-4 py-2.5 backdrop-blur-md lg:hidden">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-emerald-400">
-            <Flame className="h-5 w-5" />
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-slate-900 text-emerald-400">
+            <Flame className="h-4 w-4" />
           </div>
           <div>
             <p className="text-sm font-extrabold leading-none text-slate-900">Dieta Calculada</p>
             <p className="mt-0.5 text-[11px] font-semibold text-slate-500">
-              {goalMeta.shortLabel} · {todayTotals.calories}/{activeDailyCalorieTarget} kcal
+              {todayTotals.calories}/{activeDailyCalorieTarget} kcal
             </p>
           </div>
         </div>
@@ -276,7 +291,7 @@ export default function App() {
             className={`inline-flex items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-bold ${
               providerStatus.isConfigured
                 ? 'bg-emerald-100 text-emerald-800'
-                : 'border border-slate-200 bg-slate-50 text-slate-700'
+                : 'border border-amber-300 bg-amber-50 text-amber-900'
             }`}
           >
             <Settings2 className="h-3.5 w-3.5" />
@@ -286,7 +301,7 @@ export default function App() {
       </header>
 
       {/* Main Content Area */}
-      <main className="mx-auto max-w-7xl px-4 pt-6 pb-28 sm:px-6 lg:pr-8 lg:pb-12 lg:pl-80">
+      <main className="mx-auto max-w-6xl px-3.5 pt-4 pb-24 sm:px-6 sm:pt-6 lg:pr-8 lg:pb-12 lg:pl-80">
         {activeTab === 'overview' && (
           <OverviewHub
             profile={profile}
@@ -341,41 +356,43 @@ export default function App() {
           />
         )}
 
-        {activeTab === 'diet' && (
-          <DietCalculatorView
-            profile={profile}
-            onUpdateProfile={updateProfile}
-            dietPlan={dietPlan}
-            onNavigateToTraining={() => setActiveTab('training')}
-            onNavigateToScanner={() => setActiveTab('scanner')}
-          />
-        )}
+        <Suspense fallback={tabFallback}>
+          {activeTab === 'diet' && (
+            <DietCalculatorView
+              profile={profile}
+              onUpdateProfile={updateProfile}
+              dietPlan={dietPlan}
+              onNavigateToTraining={() => setActiveTab('training')}
+              onNavigateToScanner={() => setActiveTab('scanner')}
+            />
+          )}
 
-        {activeTab === 'training' && (
-          <TrainingStyleView
-            profile={profile}
-            onUpdateProfile={updateProfile}
-            dietPlan={dietPlan}
-            trainingPlan={trainingPlan}
-            onNavigateToDiet={() => setActiveTab('diet')}
-          />
-        )}
+          {activeTab === 'training' && (
+            <TrainingStyleView
+              profile={profile}
+              onUpdateProfile={updateProfile}
+              dietPlan={dietPlan}
+              trainingPlan={trainingPlan}
+              onNavigateToDiet={() => setActiveTab('diet')}
+            />
+          )}
 
-        {activeTab === 'progress' && (
-          <ProgressAnalyticsView
-            profile={profile}
-            dietPlan={dietPlan}
-            todayKey={todayKey}
-            meals={meals}
-            weightHistory={weightHistory}
-            onLogWeight={logWeightEntry}
-            onRemoveWeight={removeWeightEntry}
-            onOpenDateInOverview={(dk) => {
-              setSelectedDateKey(dk);
-              setActiveTab('overview');
-            }}
-          />
-        )}
+          {activeTab === 'progress' && (
+            <ProgressAnalyticsView
+              profile={profile}
+              dietPlan={dietPlan}
+              todayKey={todayKey}
+              meals={meals}
+              weightHistory={weightHistory}
+              onLogWeight={logWeightEntry}
+              onRemoveWeight={removeWeightEntry}
+              onOpenDateInOverview={(dk) => {
+                setSelectedDateKey(dk);
+                setActiveTab('overview');
+              }}
+            />
+          )}
+        </Suspense>
       </main>
 
       {/* Floating Diet AI Assistant Button (Desktop) */}
@@ -409,31 +426,36 @@ export default function App() {
         })}
       </nav>
 
-      {/* Multi-Provider AI Settings, Backup JSON & PWA Modal */}
-      <ApiKeyModal
-        isOpen={isSettingsModalOpen}
-        onClose={() => setIsSettingsModalOpen(false)}
-        aiConfig={aiConfig}
-        onSaveAiConfig={updateAiConfig}
-        hasEnvKey={Boolean((import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim())}
-        onExportBackup={exportBackupJson}
-        onImportBackup={importBackupJson}
-        canInstallPwa={canInstallPwa}
-        onInstallPwa={promptPwaInstall}
-      />
+      {/* Lazy-Loaded Modals */}
+      <Suspense fallback={null}>
+        {isSettingsModalOpen && (
+          <ApiKeyModal
+            isOpen={isSettingsModalOpen}
+            onClose={() => setIsSettingsModalOpen(false)}
+            aiConfig={aiConfig}
+            onSaveAiConfig={updateAiConfig}
+            hasEnvKey={Boolean((import.meta.env.VITE_GEMINI_API_KEY as string | undefined)?.trim())}
+            onExportBackup={exportBackupJson}
+            onImportBackup={importBackupJson}
+            canInstallPwa={canInstallPwa}
+            onInstallPwa={promptPwaInstall}
+          />
+        )}
 
-      {/* Diet AI Assistant Chat Modal */}
-      <DietAiAssistantModal
-        isOpen={isAssistantOpen}
-        onClose={() => setIsAssistantOpen(false)}
-        onOpenSettings={() => setIsSettingsModalOpen(true)}
-        profile={profile}
-        dietPlan={dietPlan}
-        guidance={dailyGuidance}
-        todayMeals={todayMeals}
-        aiConfig={aiConfig}
-        onLogMealFromChat={addMealLog}
-      />
+        {isAssistantOpen && (
+          <DietAiAssistantModal
+            isOpen={isAssistantOpen}
+            onClose={() => setIsAssistantOpen(false)}
+            onOpenSettings={() => setIsSettingsModalOpen(true)}
+            profile={profile}
+            dietPlan={dietPlan}
+            guidance={dailyGuidance}
+            todayMeals={todayMeals}
+            aiConfig={aiConfig}
+            onLogMealFromChat={addMealLog}
+          />
+        )}
+      </Suspense>
     </div>
   );
 }

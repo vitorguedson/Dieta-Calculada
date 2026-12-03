@@ -30,6 +30,21 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
   onNavigateToScanner,
 }) => {
   const goalInfo = GOAL_META[profile.goal];
+  const [ageDraft, setAgeDraft] = React.useState(String(profile.age));
+  const [weightDraft, setWeightDraft] = React.useState(String(profile.weightKg));
+  const [heightDraft, setHeightDraft] = React.useState(String(profile.heightCm));
+
+  React.useEffect(() => {
+    setAgeDraft(String(profile.age));
+  }, [profile.age]);
+
+  React.useEffect(() => {
+    setWeightDraft(String(profile.weightKg));
+  }, [profile.weightKg]);
+
+  React.useEffect(() => {
+    setHeightDraft(String(profile.heightCm));
+  }, [profile.heightCm]);
 
   return (
     <div className="space-y-6">
@@ -138,12 +153,23 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
               <label className="mb-1 block text-xs font-semibold text-slate-600">Idade (anos)</label>
               <input
                 type="number"
-                min={15}
-                max={85}
-                value={profile.age}
-                onChange={(e) =>
-                  onUpdateProfile({ age: Math.max(15, Math.min(85, Number(e.target.value) || 25)) })
-                }
+                inputMode="numeric"
+                min={14}
+                max={95}
+                value={ageDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setAgeDraft(val);
+                  const n = Number(val);
+                  if (Number.isFinite(n) && n >= 14 && n <= 95) {
+                    onUpdateProfile({ age: Math.round(n) });
+                  }
+                }}
+                onBlur={() => {
+                  const clamped = Math.max(14, Math.min(95, Math.round(Number(ageDraft) || profile.age)));
+                  setAgeDraft(String(clamped));
+                  onUpdateProfile({ age: clamped });
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
               />
             </div>
@@ -152,15 +178,26 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
               <label className="mb-1 block text-xs font-semibold text-slate-600">Peso (kg)</label>
               <input
                 type="number"
-                min={35}
-                max={200}
-                step={0.5}
-                value={profile.weightKg}
-                onChange={(e) =>
-                  onUpdateProfile({
-                    weightKg: Math.max(35, Math.min(200, Number(e.target.value) || 70)),
-                  })
-                }
+                inputMode="decimal"
+                min={30}
+                max={250}
+                step={0.1}
+                value={weightDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setWeightDraft(val);
+                  const n = Number(val.replace(',', '.'));
+                  if (Number.isFinite(n) && n >= 30 && n <= 250) {
+                    onUpdateProfile({ weightKg: Number(n.toFixed(1)) });
+                  }
+                }}
+                onBlur={() => {
+                  const clamped = Number(
+                    Math.max(30, Math.min(250, Number(weightDraft.replace(',', '.')) || profile.weightKg)).toFixed(1)
+                  );
+                  setWeightDraft(String(clamped));
+                  onUpdateProfile({ weightKg: clamped });
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
               />
             </div>
@@ -169,14 +206,26 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
               <label className="mb-1 block text-xs font-semibold text-slate-600">Altura (cm)</label>
               <input
                 type="number"
-                min={130}
-                max={220}
-                value={profile.heightCm}
-                onChange={(e) =>
-                  onUpdateProfile({
-                    heightCm: Math.max(130, Math.min(220, Number(e.target.value) || 170)),
-                  })
-                }
+                inputMode="numeric"
+                min={120}
+                max={230}
+                value={heightDraft}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setHeightDraft(val);
+                  const n = Number(val);
+                  if (Number.isFinite(n) && n >= 120 && n <= 230) {
+                    onUpdateProfile({ heightCm: Math.round(n) });
+                  }
+                }}
+                onBlur={() => {
+                  const clamped = Math.max(
+                    120,
+                    Math.min(230, Math.round(Number(heightDraft) || profile.heightCm))
+                  );
+                  setHeightDraft(String(clamped));
+                  onUpdateProfile({ heightCm: clamped });
+                }}
                 className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
               />
             </div>
