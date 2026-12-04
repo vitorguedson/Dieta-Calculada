@@ -254,8 +254,22 @@ export function recalculateMealTotals(items: FoodItem[]) {
   };
 }
 
+function extractJsonPayload(rawText: string): string {
+  const trimmed = rawText.trim();
+  const fenced = trimmed.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fenced?.[1]) {
+    return fenced[1].trim();
+  }
+  const firstBrace = trimmed.indexOf('{');
+  const lastBrace = trimmed.lastIndexOf('}');
+  if (firstBrace >= 0 && lastBrace > firstBrace) {
+    return trimmed.slice(firstBrace, lastBrace + 1);
+  }
+  return trimmed;
+}
+
 function parseAndValidateAiJson(rawText: string, source: 'gemini' | 'text-ai'): MealAnalysisResult {
-  const jsonObj = JSON.parse(rawText);
+  const jsonObj = JSON.parse(extractJsonPayload(rawText));
   const validated = aiMealResponseSchema.safeParse(jsonObj);
 
   if (!validated.success) {
@@ -379,7 +393,12 @@ export async function analyzePlatePhoto(
     };
   }
 
-  const client = new GoogleGenAI({ apiKey: resolvedKey });
+  const cleanBase64 = base64Data.replace(/^data:[^;]+;base64,/, '').trim();
+  if (!cleanBase64) {
+    throw new Error('A imagem processada está vazia. Tente selecionar outra foto.');
+  }
+  const safeMimeType = mimeType && mimeType.startsWith('image/') ? mimeType : 'image/jpeg';
+
   const goalInfo = GOAL_META[ctx.profile.goal];
   const remainingKcal = Math.max(0, ctx.diet.targetCalories - ctx.consumedTodayKcal);
 
@@ -396,18 +415,8 @@ export async function analyzePlatePhoto(
     .filter(Boolean)
     .join('\n');
 
-  const interaction = await client.interactions.create({
-    model: 'gemini-4-hydrogen',
-    input: [
-      { type: 'text', text: prompt },
-      { type: 'image', data: base64Data, mime_type: mimeType },
-    ],
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: MEAL_JSON_SCHEMA,
-    },
-  });
+  const inlineImageBlock = { type: 'image' as const, data: cleanBase64, mime_type: safeMimeType };
+  const interaction = await executeVisionWithFallback(resolvedKey, prompt, inlineImageBlock, safeMimeType, cleanBase64);
 
   const rawText = interaction.output_text;
   if (!rawText) {
@@ -415,6 +424,99 @@ export async function analyzePlatePhoto(
   }
 
   return parseAndValidateAiJson(rawText, 'gemini');
+}
+
+function isBadRequestImageError(err: unknown): boolean {
+  const status = (err as { statusCode?: number; status?: number })?.statusCode ??
+    (err as { statusCode?: number; status?: number })?.status;
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    status === 400 ||
+    msg.includes('400') ||
+    msg.includes('not supported') ||
+    msg.includes('invalid_argument')
+  );
+}
+
+function base64ToBlob(base64: string, mimeType: string): Blob {
+  const binary = atob(base64);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) {
+    bytes[i] = binary.charCodeAt(i);
+  }
+  return new Blob([bytes], { type: mimeType });
+}
+
+async function createVisionInteraction(
+  client: GoogleGenAI,
+  prompt: string,
+  imageBlock:
+    | { type: 'image'; data: string; mime_type: string }
+    | { type: 'image'; uri: string; mime_type: string },
+  withResponseFormat: boolean
+) {
+  return client.interactions.create({
+    model: 'gemini-4-hydrogen',
+    input: [{ type: 'text', text: prompt }, imageBlock],
+    ...(withResponseFormat
+      ? {
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: MEAL_JSON_SCHEMA,
+          },
+        }
+      : {}),
+  });
+}
+
+async function executeVisionWithFallback(
+  apiKey: string,
+  prompt: string,
+  inlineImageBlock: { type: 'image'; data: string; mime_type: string },
+  mimeType: string,
+  cleanBase64: string
+) {
+  const defaultClient = new GoogleGenAI({ apiKey });
+  try {
+    return await createVisionInteraction(defaultClient, prompt, inlineImageBlock, true);
+  } catch (primaryErr) {
+    if (!isBadRequestImageError(primaryErr)) throw primaryErr;
+  }
+
+  // Fallback 1: explicit v1beta endpoint (required for some Interactions API features/accounts)
+  const betaClient = new GoogleGenAI({ apiKey, apiVersion: 'v1beta' });
+  try {
+    return await createVisionInteraction(betaClient, prompt, inlineImageBlock, true);
+  } catch (betaErr) {
+    if (!isBadRequestImageError(betaErr)) throw betaErr;
+  }
+
+  // Fallback 2: upload image via Files API and pass URI instead of inline base64
+  try {
+    const uploaded = await betaClient.files.upload({
+      file: base64ToBlob(cleanBase64, mimeType),
+      config: { mimeType },
+    });
+    if (uploaded.uri) {
+      const uriImageBlock = {
+        type: 'image' as const,
+        uri: uploaded.uri,
+        mime_type: uploaded.mimeType || mimeType,
+      };
+      try {
+        return await createVisionInteraction(betaClient, prompt, uriImageBlock, true);
+      } catch (uriErr) {
+        if (!isBadRequestImageError(uriErr)) throw uriErr;
+        return await createVisionInteraction(betaClient, prompt, uriImageBlock, false);
+      }
+    }
+  } catch (uploadErr) {
+    if (!isBadRequestImageError(uploadErr)) throw uploadErr;
+  }
+
+  // Fallback 3: inline image without structured response_format (prompt already enforces JSON)
+  return createVisionInteraction(betaClient, prompt, inlineImageBlock, false);
 }
 
 export async function analyzeNaturalTextMeal(

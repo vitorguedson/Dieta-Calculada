@@ -75,7 +75,13 @@ export async function compressMealPhoto(file: File): Promise<CompressedPhotoResu
     const thumb = renderScaledJpeg(img, 160, 0.7);
 
     const commaIndex = main.dataUrl.indexOf(',');
-    const base64Data = commaIndex >= 0 ? main.dataUrl.slice(commaIndex + 1) : main.dataUrl;
+    const base64Data = commaIndex >= 0 ? main.dataUrl.slice(commaIndex + 1).trim() : '';
+
+    if (!main.dataUrl.startsWith('data:image/') || base64Data.length < 32) {
+      throw new Error(
+        'Não foi possível processar a imagem selecionada no navegador. Tente outra foto da galeria ou use o botão "Tirar Foto".'
+      );
+    }
 
     return {
       previewDataUrl: main.dataUrl,
