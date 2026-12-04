@@ -426,6 +426,24 @@ export async function analyzePlatePhoto(
   return parseAndValidateAiJson(rawText, 'gemini');
 }
 
+const VISION_MODEL_CHAIN = ['gemini-4-hydrogen', 'gemini-4-neon'] as const;
+
+function isCapacityOrRateError(err: unknown): boolean {
+  const status = (err as { statusCode?: number; status?: number })?.statusCode ??
+    (err as { statusCode?: number; status?: number })?.status;
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    status === 503 ||
+    status === 429 ||
+    msg.includes('503') ||
+    msg.includes('429') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('unavailable') ||
+    msg.includes('resource_exhausted')
+  );
+}
+
 function isBadRequestImageError(err: unknown): boolean {
   const status = (err as { statusCode?: number; status?: number })?.statusCode ??
     (err as { statusCode?: number; status?: number })?.status;
@@ -455,19 +473,31 @@ async function createVisionInteraction(
     | { type: 'image'; uri: string; mime_type: string },
   withResponseFormat: boolean
 ) {
-  return client.interactions.create({
-    model: 'gemini-4-hydrogen',
-    input: [{ type: 'text', text: prompt }, imageBlock],
-    ...(withResponseFormat
-      ? {
-          response_format: {
-            type: 'text',
-            mime_type: 'application/json',
-            schema: MEAL_JSON_SCHEMA,
-          },
-        }
-      : {}),
-  });
+  let lastCapacityErr: unknown;
+  for (const model of VISION_MODEL_CHAIN) {
+    try {
+      return await client.interactions.create({
+        model,
+        input: [{ type: 'text', text: prompt }, imageBlock],
+        ...(withResponseFormat
+          ? {
+              response_format: {
+                type: 'text',
+                mime_type: 'application/json',
+                schema: MEAL_JSON_SCHEMA,
+              },
+            }
+          : {}),
+      });
+    } catch (err) {
+      if (isCapacityOrRateError(err)) {
+        lastCapacityErr = err;
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastCapacityErr;
 }
 
 async function executeVisionWithFallback(
@@ -574,15 +604,29 @@ export async function analyzeNaturalTextMeal(
     .filter(Boolean)
     .join('\n');
 
-  const interaction = await client.interactions.create({
-    model: 'gemini-4-hydrogen',
-    input: prompt,
-    response_format: {
-      type: 'text',
-      mime_type: 'application/json',
-      schema: MEAL_JSON_SCHEMA,
-    },
-  });
+  let interaction;
+  let lastCapacityErr: unknown;
+  for (const model of VISION_MODEL_CHAIN) {
+    try {
+      interaction = await client.interactions.create({
+        model,
+        input: prompt,
+        response_format: {
+          type: 'text',
+          mime_type: 'application/json',
+          schema: MEAL_JSON_SCHEMA,
+        },
+      });
+      break;
+    } catch (err) {
+      if (isCapacityOrRateError(err)) {
+        lastCapacityErr = err;
+        continue;
+      }
+      throw err;
+    }
+  }
+  if (!interaction) throw lastCapacityErr;
 
   const rawText = interaction.output_text;
   if (!rawText) {
