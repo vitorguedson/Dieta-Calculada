@@ -426,22 +426,61 @@ export async function analyzePlatePhoto(
   return parseAndValidateAiJson(rawText, 'gemini');
 }
 
-const VISION_MODEL_CHAIN = ['gemini-4-hydrogen', 'gemini-4-neon'] as const;
+const VISION_MODEL_CHAIN = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite'] as const;
+const HYDROGEN_503_RETRY_DELAY_MS = 1800;
+
+function isRetryable503Error(err: unknown): boolean {
+  const status = (err as { statusCode?: number; status?: number })?.statusCode ??
+    (err as { statusCode?: number; status?: number })?.status;
+  const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
+  return (
+    status === 503 ||
+    msg.includes('503') ||
+    msg.includes('high demand') ||
+    msg.includes('overloaded') ||
+    msg.includes('unavailable')
+  );
+}
 
 function isCapacityOrRateError(err: unknown): boolean {
   const status = (err as { statusCode?: number; status?: number })?.statusCode ??
     (err as { statusCode?: number; status?: number })?.status;
   const msg = err instanceof Error ? err.message.toLowerCase() : String(err).toLowerCase();
   return (
-    status === 503 ||
+    isRetryable503Error(err) ||
     status === 429 ||
-    msg.includes('503') ||
     msg.includes('429') ||
-    msg.includes('high demand') ||
-    msg.includes('overloaded') ||
-    msg.includes('unavailable') ||
     msg.includes('resource_exhausted')
   );
+}
+
+async function runWithModelFallback<T>(runForModel: (model: string) => Promise<T>): Promise<T> {
+  let lastCapacityErr: unknown;
+  for (let i = 0; i < VISION_MODEL_CHAIN.length; i++) {
+    const model = VISION_MODEL_CHAIN[i];
+    try {
+      return await runForModel(model);
+    } catch (err) {
+      if (i === 0 && isRetryable503Error(err)) {
+        await new Promise((r) => setTimeout(r, HYDROGEN_503_RETRY_DELAY_MS));
+        try {
+          return await runForModel(model);
+        } catch (retryErr) {
+          if (isCapacityOrRateError(retryErr)) {
+            lastCapacityErr = retryErr;
+            continue;
+          }
+          throw retryErr;
+        }
+      }
+      if (isCapacityOrRateError(err)) {
+        lastCapacityErr = err;
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastCapacityErr;
 }
 
 function isBadRequestImageError(err: unknown): boolean {
@@ -473,31 +512,21 @@ async function createVisionInteraction(
     | { type: 'image'; uri: string; mime_type: string },
   withResponseFormat: boolean
 ) {
-  let lastCapacityErr: unknown;
-  for (const model of VISION_MODEL_CHAIN) {
-    try {
-      return await client.interactions.create({
-        model,
-        input: [{ type: 'text', text: prompt }, imageBlock],
-        ...(withResponseFormat
-          ? {
-              response_format: {
-                type: 'text',
-                mime_type: 'application/json',
-                schema: MEAL_JSON_SCHEMA,
-              },
-            }
-          : {}),
-      });
-    } catch (err) {
-      if (isCapacityOrRateError(err)) {
-        lastCapacityErr = err;
-        continue;
-      }
-      throw err;
-    }
-  }
-  throw lastCapacityErr;
+  return runWithModelFallback((model) =>
+    client.interactions.create({
+      model,
+      input: [{ type: 'text', text: prompt }, imageBlock],
+      ...(withResponseFormat
+        ? {
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: MEAL_JSON_SCHEMA,
+            },
+          }
+        : {}),
+    })
+  );
 }
 
 async function executeVisionWithFallback(
@@ -604,29 +633,17 @@ export async function analyzeNaturalTextMeal(
     .filter(Boolean)
     .join('\n');
 
-  let interaction;
-  let lastCapacityErr: unknown;
-  for (const model of VISION_MODEL_CHAIN) {
-    try {
-      interaction = await client.interactions.create({
-        model,
-        input: prompt,
-        response_format: {
-          type: 'text',
-          mime_type: 'application/json',
-          schema: MEAL_JSON_SCHEMA,
-        },
-      });
-      break;
-    } catch (err) {
-      if (isCapacityOrRateError(err)) {
-        lastCapacityErr = err;
-        continue;
-      }
-      throw err;
-    }
-  }
-  if (!interaction) throw lastCapacityErr;
+  const interaction = await runWithModelFallback((model) =>
+    client.interactions.create({
+      model,
+      input: prompt,
+      response_format: {
+        type: 'text',
+        mime_type: 'application/json',
+        schema: MEAL_JSON_SCHEMA,
+      },
+    })
+  );
 
   const rawText = interaction.output_text;
   if (!rawText) {
