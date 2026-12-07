@@ -85,9 +85,7 @@ export function calculateDietPlan(profile: UserProfile): DietPlan {
 
   const bmr = Math.round(Math.max(1100, baseBmr));
   const activityFactor = ACTIVITY_META[profile.activityLevel].factor;
-  // Subtle boost if training days are high relative to baseline activity
-  const trainingBonus = Math.max(0, (profile.trainingDaysPerWeek - 3) * 0.03);
-  const tdee = Math.round(bmr * (activityFactor + trainingBonus));
+  const tdee = Math.round(bmr * activityFactor);
 
   let calorieDelta = 0;
   let proteinPerKg = 1.8;
@@ -248,8 +246,8 @@ function buildMealDistribution(
     },
     {
       id: 'meal-3',
-      mealType: 'post_workout',
-      label: 'Pré / Pós-Treino',
+      mealType: 'snack',
+      label: 'Lanche da Tarde',
       timeHint: '16:30 – 18:00',
       pShare: 0.22,
       cShare: 0.28,

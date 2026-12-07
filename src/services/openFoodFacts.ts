@@ -1,4 +1,5 @@
 import { FoodItem } from '../types';
+import { fetchWithTimeout } from '../utils/fetchWithTimeout';
 
 export interface OpenFoodProduct {
   code: string;
@@ -40,7 +41,7 @@ export async function lookupOpenFoodFactsBarcode(barcode: string): Promise<OpenF
   }
 
   const url = `https://world.openfoodfacts.org/api/v2/product/${cleanCode}.json?fields=code,product_name,product_name_pt,brands,image_small_url,serving_size,nova_group,nutriments`;
-  const res = await fetch(url);
+  const res = await fetchWithTimeout(url, {}, 12000);
   if (!res.ok) {
     throw new Error('Não foi possível consultar o Open Food Facts agora.');
   }

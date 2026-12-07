@@ -94,9 +94,9 @@ interface PlateScannerViewProps {
 const MEAL_OPTIONS: { value: MealType; label: string }[] = [
   { value: 'breakfast', label: 'Café' },
   { value: 'lunch', label: 'Almoço' },
-  { value: 'post_workout', label: 'Pré/Pós-Treino' },
   { value: 'snack', label: 'Lanche' },
   { value: 'dinner', label: 'Jantar' },
+  { value: 'post_workout', label: 'Ceia / Extra' },
 ];
 
 const TEXT_QUICK_EXAMPLES = [
@@ -439,21 +439,38 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
     if (!result) return;
     const updatedItems = result.items.filter((i) => i.id !== itemId);
     const totals = recalculateMealTotals(updatedItems);
-    setResult({ ...result, items: updatedItems, ...totals });
+    const { alignment, feedback } = evaluateAlignment(
+      totals.totalCalories,
+      totals.totalProteinG,
+      analysisCtx
+    );
+    setResult({
+      ...result,
+      items: updatedItems,
+      ...totals,
+      goalAlignment: alignment,
+      aiFeedback: result.source === 'gemini' ? result.aiFeedback : feedback,
+    });
   };
 
   const handleAddManualItem = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newFoodName.trim()) return;
+    const safeGrams = Math.max(1, Math.min(5000, Math.round(Number(newFoodGrams) || 100)));
+    const safeKcal = Math.max(0, Math.min(10000, Math.round(Number(newFoodKcal) || 0)));
+    const safeP = Math.max(0, Math.min(1000, Number(newFoodP) || 0));
+    const safeC = Math.max(0, Math.min(1000, Number(newFoodC) || 0));
+    const safeF = Math.max(0, Math.min(1000, Number(newFoodF) || 0));
     const newItem: FoodItem = {
       id: `manual-${Date.now()}`,
       name: newFoodName.trim(),
-      portionLabel: `${newFoodGrams}g`,
-      portionGrams: newFoodGrams,
-      calories: Math.max(0, Math.round(newFoodKcal)),
-      proteinG: Number(newFoodP),
-      carbsG: Number(newFoodC),
-      fatG: Number(newFoodF),
+      portionLabel: `${safeGrams}g`,
+      portionGrams: safeGrams,
+      calories: safeKcal,
+      proteinG: Number(safeP.toFixed(1)),
+      carbsG: Number(safeC.toFixed(1)),
+      fatG: Number(safeF.toFixed(1)),
+      novaGroup: 1,
       confidence: 1,
     };
     const updatedItems = result ? [...result.items, newItem] : [newItem];
@@ -509,12 +526,12 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
       {/* Compact Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-extrabold tracking-tight text-slate-900 sm:text-2xl">
-            Registrar Refeição · {formatDateFriendly(selectedDateKey)}
+          <h1 className="text-xl font-extrabold tracking-tight text-slate-950 dark:text-slate-50 sm:text-2xl">
+            Nutrição · {formatDateFriendly(selectedDateKey)}
           </h1>
-          <p className="text-xs text-slate-500">
-            Saldo disponível hoje:{' '}
-            <strong className="text-emerald-700">
+          <p className="text-xs text-slate-500 dark:text-slate-400">
+            Saldo disponível:{' '}
+            <strong className="metric-num text-emerald-600 dark:text-emerald-400">
               {Math.max(0, activeDailyCalorieTarget - consumedTodayKcal)} kcal
             </strong>{' '}
             ({GOAL_META[profile.goal].shortLabel})
@@ -522,11 +539,12 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={onOpenApiKeyModal}
           className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 text-xs font-bold transition ${
             hasGeminiKey
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-              : 'border-amber-300 bg-amber-50 text-amber-900 hover:bg-amber-100'
+              ? 'border-emerald-500/30 bg-emerald-500/12 text-emerald-700 hover:bg-emerald-500/20 dark:text-emerald-300'
+              : 'border-amber-500/35 bg-amber-500/12 text-amber-800 hover:bg-amber-500/20 dark:text-amber-300'
           }`}
         >
           <KeyRound className="h-3.5 w-3.5" />
@@ -535,7 +553,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
       </div>
 
       {/* Mode Switcher Bar */}
-      <div className="grid grid-cols-4 gap-1.5 rounded-2xl border border-slate-200/80 bg-white p-1.5 shadow-2xs">
+      <div className="bevel-card grid grid-cols-4 gap-1.5 rounded-2xl p-1.5">
         {modeTabs.map((tab) => {
           const active = mode === tab.id;
           return (
@@ -548,16 +566,18 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
               }}
               className={`flex items-center justify-center gap-1.5 rounded-xl px-2 py-2.5 text-xs font-bold transition ${
                 active
-                  ? 'bg-slate-900 text-white shadow-xs'
-                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-100'
               }`}
             >
               {tab.icon}
               <span className="truncate">{tab.label}</span>
               {typeof tab.badge === 'number' && tab.badge > 0 && (
                 <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
-                    active ? 'bg-emerald-400 text-slate-950' : 'bg-amber-100 text-amber-800'
+                  className={`metric-num rounded-full px-1.5 py-0.5 text-[10px] font-extrabold ${
+                    active
+                      ? 'bg-slate-950/20 text-slate-950'
+                      : 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                   }`}
                 >
                   {tab.badge}
@@ -572,7 +592,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
       <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
         {/* Left Input Panel */}
         <div className="space-y-4 lg:col-span-5">
-          <div className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
+          <div className="bevel-card rounded-3xl p-5">
             {/* Compact Meal Category Selector */}
             <div className="flex gap-1.5 overflow-x-auto pb-1">
               {MEAL_OPTIONS.map((opt) => (
@@ -582,8 +602,8 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                   onClick={() => setMealType(opt.value)}
                   className={`shrink-0 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
                     mealType === opt.value
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/6 dark:text-slate-300 dark:hover:bg-white/12'
                   }`}
                 >
                   {opt.label}
@@ -591,48 +611,48 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
               ))}
             </div>
 
-            {/* MODE 1: PHOTO AI (Camera + Gallery + Auto-Compression) */}
+            {/* MODE 1: PHOTO AI */}
             {mode === 'photo' && (
               <div className="mt-4 space-y-3.5">
                 {!hasGeminiKey && (
                   <button
                     type="button"
                     onClick={onOpenApiKeyModal}
-                    className="flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50/80 px-3.5 py-2.5 text-left text-xs text-amber-900 transition hover:bg-amber-100/80"
+                    className="flex w-full items-center justify-between gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/12 px-3.5 py-2.5 text-left text-xs text-amber-800 transition hover:bg-amber-500/20 dark:text-amber-300"
                   >
                     <span>
-                      <strong>Modo Demo:</strong> cole sua chave Gemini para reconhecer fotos reais (como frutas e pratos).
+                      <strong>Modo Demo:</strong> cole sua chave Gemini para reconhecer fotos reais.
                     </span>
                     <span className="shrink-0 font-extrabold underline">Configurar</span>
                   </button>
                 )}
 
-                {/* Dedicated Camera vs. Gallery Buttons (Cal AI Black & White style) */}
                 <div className="grid grid-cols-2 gap-2.5">
                   <button
                     type="button"
                     disabled={isAnalyzing}
                     onClick={() => cameraInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center gap-2 rounded-[22px] bg-slate-950 p-4 text-white shadow-md transition hover:bg-slate-800 active:scale-[0.99] disabled:opacity-60"
+                    className="flex flex-col items-center justify-center gap-2 rounded-[22px] bg-emerald-500 p-4 text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.99] disabled:opacity-60"
                   >
                     <Camera className="h-6 w-6" />
                     <span className="text-xs font-extrabold">Tirar Foto</span>
-                    <span className="text-[10px] text-slate-300">Abrir Câmera</span>
+                    <span className="text-[10px] font-medium text-slate-900/75">Abrir Câmera</span>
                   </button>
 
                   <button
                     type="button"
                     disabled={isAnalyzing}
                     onClick={() => galleryInputRef.current?.click()}
-                    className="flex flex-col items-center justify-center gap-2 rounded-[22px] border border-slate-200 bg-slate-50 p-4 text-slate-900 transition hover:border-slate-900 hover:bg-white active:scale-[0.99] disabled:opacity-60"
+                    className="bevel-card-elevated flex flex-col items-center justify-center gap-2 rounded-[22px] p-4 text-slate-900 transition hover:border-emerald-500/40 active:scale-[0.99] disabled:opacity-60 dark:text-slate-100"
                   >
-                    <ImageIcon className="h-6 w-6 text-slate-900" />
+                    <ImageIcon className="h-6 w-6" />
                     <span className="text-xs font-extrabold">Da Galeria</span>
-                    <span className="text-[10px] text-slate-500">Escolher Imagem</span>
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">
+                      Escolher Imagem
+                    </span>
                   </button>
                 </div>
 
-                {/* Hidden Separate File Inputs (resetting value on every pick!) */}
                 <input
                   ref={cameraInputRef}
                   type="file"
@@ -657,16 +677,15 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                   }}
                 />
 
-                {/* Preview Box when image selected */}
                 {previewUrl && (
-                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-slate-900">
+                  <div className="relative aspect-[4/3] w-full overflow-hidden rounded-2xl bg-black">
                     <img
                       src={previewUrl}
                       alt="Prévia da refeição"
                       className="h-full w-full object-cover"
                     />
                     {isAnalyzing && (
-                      <div className="absolute inset-0 bg-slate-950/55 backdrop-blur-[1px]">
+                      <div className="absolute inset-0 bg-black/60 backdrop-blur-[1px]">
                         <div className="animate-scanline absolute inset-x-0 top-0 h-1 bg-emerald-400 shadow-[0_0_20px_4px_rgba(52,211,153,0.9)]" />
                         <div className="flex h-full flex-col items-center justify-center px-4 text-center text-white">
                           <Loader2 className="h-7 w-7 animate-spin text-emerald-400" />
@@ -679,14 +698,13 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                   </div>
                 )}
 
-                {/* Optional Hint + Re-analyze */}
                 <div className="flex gap-2">
                   <input
                     type="text"
                     value={userHint}
                     onChange={(e) => setUserHint(e.target.value)}
                     placeholder="Dica opcional (ex: maçã média, sem óleo...)"
-                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                   />
                   {base64Payload && !isAnalyzing && (
                     <button
@@ -694,19 +712,18 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       onClick={() =>
                         runPhotoAnalysis(base64Payload.data, base64Payload.mimeType, userHint)
                       }
-                      className="shrink-0 rounded-xl bg-slate-900 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                      className="shrink-0 rounded-xl bg-emerald-500 px-3 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
                     >
                       Reanalisar
                     </button>
                   )}
                 </div>
 
-                {/* Collapsible Sample Dishes (keeps mobile screen clean!) */}
-                <div className="border-t border-slate-100 pt-2">
+                <div className="border-t border-slate-200/70 pt-2 dark:border-white/8">
                   <button
                     type="button"
                     onClick={() => setShowSampleDishes((v) => !v)}
-                    className="flex w-full items-center justify-between py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800"
+                    className="flex w-full items-center justify-between py-1.5 text-xs font-semibold text-slate-500 hover:text-slate-800 dark:text-slate-400 dark:hover:text-slate-200"
                   >
                     <span>Ou testar com 3 pratos prontos de exemplo</span>
                     {showSampleDishes ? (
@@ -724,7 +741,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                           type="button"
                           disabled={isAnalyzing}
                           onClick={() => handleSelectSample(dish)}
-                          className="flex items-center gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-2 text-left transition hover:border-emerald-300 hover:bg-emerald-50/50"
+                          className="bevel-card-elevated flex items-center gap-3 rounded-2xl p-2 text-left transition hover:border-emerald-500/40"
                         >
                           <img
                             src={dish.imageUrl}
@@ -732,8 +749,12 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                             className="h-12 w-12 shrink-0 rounded-xl object-cover"
                           />
                           <div className="min-w-0 flex-1">
-                            <p className="truncate text-xs font-bold text-slate-900">{dish.name}</p>
-                            <p className="truncate text-[11px] text-slate-500">{dish.subtitle}</p>
+                            <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                              {dish.name}
+                            </p>
+                            <p className="truncate text-[11px] text-slate-500 dark:text-slate-400">
+                              {dish.subtitle}
+                            </p>
                           </div>
                         </button>
                       ))}
@@ -751,14 +772,14 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                   value={naturalText}
                   onChange={(e) => setNaturalText(e.target.value)}
                   placeholder='Ex: "Comi 1 maçã média, 2 ovos mexidos e 1 copo de leite desnatado"'
-                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                  className="w-full rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-sm text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                 />
 
                 <button
                   type="button"
                   disabled={isAnalyzing || !naturalText.trim()}
                   onClick={() => handleAnalyzeNaturalText()}
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-600 px-5 py-3 text-sm font-bold text-white shadow-md shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:opacity-50"
+                  className="flex w-full items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-50"
                 >
                   {isAnalyzing ? (
                     <Loader2 className="h-4 w-4 animate-spin" />
@@ -778,7 +799,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       type="button"
                       disabled={isAnalyzing}
                       onClick={() => handleAnalyzeNaturalText(ex)}
-                      className="block w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3 py-2 text-left text-xs text-slate-700 transition hover:border-emerald-300 hover:bg-emerald-50/60"
+                      className="bevel-card-elevated block w-full rounded-xl px-3 py-2 text-left text-xs text-slate-700 transition hover:border-emerald-500/40 dark:text-slate-300"
                     >
                       “{ex}”
                     </button>
@@ -790,16 +811,16 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
             {/* MODE 3: TACO DATABASE & BARCODE SCANNER */}
             {mode === 'taco' && (
               <div className="mt-4 space-y-4">
-                <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/50 p-3.5">
+                <div className="rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-3.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-900">
-                      <ScanBarcode className="h-4 w-4 text-emerald-600" />
+                    <span className="flex items-center gap-1.5 text-xs font-extrabold text-emerald-800 dark:text-emerald-300">
+                      <ScanBarcode className="h-4 w-4 text-emerald-500" />
                       Código de Barras (EAN)
                     </span>
                     <button
                       type="button"
                       onClick={() => setIsCameraBarcodeOpen(true)}
-                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-emerald-700"
+                      className="inline-flex items-center gap-1 rounded-xl bg-emerald-500 px-2.5 py-1 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
                     >
                       <Camera className="h-3.5 w-3.5" />
                       Ler pela Câmera
@@ -814,13 +835,13 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       onChange={(e) => setBarcodeInput(e.target.value)}
                       onKeyDown={(e) => e.key === 'Enter' && handleBarcodeLookup()}
                       placeholder="Código EAN (ex: 7896005800027)"
-                      className="flex-1 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none"
+                      className="flex-1 rounded-xl border border-emerald-500/25 bg-white px-3 py-2 text-xs text-slate-900 focus:border-emerald-500 focus:outline-none dark:bg-[#0B0D10] dark:text-slate-100"
                     />
                     <button
                       type="button"
                       disabled={isBarcodeLoading || !barcodeInput.trim()}
                       onClick={() => handleBarcodeLookup()}
-                      className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50"
+                      className="rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 dark:bg-white/15 dark:hover:bg-white/25"
                     >
                       {isBarcodeLoading ? '...' : 'Buscar'}
                     </button>
@@ -832,7 +853,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                         key={sample.code}
                         type="button"
                         onClick={() => handleBarcodeLookup(sample.code)}
-                        className="rounded-lg bg-white px-2 py-1 text-[10px] font-semibold text-emerald-800 shadow-2xs hover:bg-emerald-100"
+                        className="rounded-lg bg-white/90 px-2 py-1 text-[10px] font-semibold text-emerald-800 shadow-2xs hover:bg-emerald-100 dark:bg-white/8 dark:text-emerald-300 dark:hover:bg-white/14"
                       >
                         Testar: {sample.label}
                       </button>
@@ -841,7 +862,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-xs font-bold text-slate-700">
+                  <label className="mb-1.5 block text-xs font-bold text-slate-700 dark:text-slate-200">
                     Tabela TACO Oficial ({OFFICIAL_TACO_COUNT} alimentos UNICAMP)
                   </label>
                   <div className="relative">
@@ -851,7 +872,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       value={tacoQuery}
                       onChange={(e) => setTacoQuery(e.target.value)}
                       placeholder="Buscar maçã, frango, arroz, açaí, leite, tapioca..."
-                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none"
+                      className="w-full rounded-xl border border-slate-200 bg-slate-50 py-2 pr-3 pl-9 text-xs text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                     />
                   </div>
 
@@ -863,8 +884,8 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                         onClick={() => setTacoCategory(cat)}
                         className={`shrink-0 rounded-full px-2.5 py-1 text-[11px] font-semibold transition ${
                           tacoCategory === cat
-                            ? 'bg-slate-900 text-white'
-                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                            ? 'bg-emerald-500 text-slate-950'
+                            : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/6 dark:text-slate-300 dark:hover:bg-white/12'
                         }`}
                       >
                         {cat}
@@ -886,32 +907,37 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       return (
                         <div
                           key={food.id}
-                          className="flex items-center justify-between gap-2 rounded-xl border border-slate-200/80 bg-slate-50/70 px-3 py-2"
+                          className="bevel-card-elevated flex items-center justify-between gap-2 rounded-xl px-3 py-2"
                         >
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <p className="truncate text-xs font-bold text-slate-900">{food.name}</p>
+                              <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                                {food.name}
+                              </p>
                               <span
                                 className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] font-extrabold ${
                                   food.novaGroup <= 2
-                                    ? 'bg-emerald-100 text-emerald-800'
+                                    ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                                     : food.novaGroup === 3
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-rose-100 text-rose-800'
+                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                      : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                                 }`}
                               >
                                 NOVA {food.novaGroup}
                               </span>
                             </div>
-                            <p className="text-[11px] text-slate-500">
-                              {food.defaultPortionLabel} · <strong>{previewKcal} kcal</strong> · P{' '}
-                              {previewP}g · Fib {previewFib}g
+                            <p className="metric-num text-[11px] text-slate-500 dark:text-slate-400">
+                              {food.defaultPortionLabel} ·{' '}
+                              <strong className="text-slate-800 dark:text-slate-200">
+                                {previewKcal} kcal
+                              </strong>{' '}
+                              · P {previewP}g · Fib {previewFib}g
                             </p>
                           </div>
                           <button
                             type="button"
                             onClick={() => handleAddTacoFood(food)}
-                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-700"
+                            className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-emerald-500 px-2.5 py-1.5 text-[11px] font-extrabold text-slate-950 hover:bg-emerald-400"
                           >
                             <Plus className="h-3.5 w-3.5" />
                             Somar
@@ -933,13 +959,13 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
             {mode === 'favorites' && (
               <div className="mt-4 space-y-3">
                 {favorites.length === 0 ? (
-                  <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center">
+                  <div className="bevel-card-elevated rounded-2xl border-dashed p-6 text-center">
                     <Star className="mx-auto h-7 w-7 text-amber-400" />
-                    <p className="mt-2 text-xs font-bold text-slate-700">
+                    <p className="mt-2 text-xs font-bold text-slate-700 dark:text-slate-200">
                       Nenhum prato favorito salvo ainda
                     </p>
-                    <p className="mt-1 text-[11px] text-slate-500">
-                      Analise uma refeição e toque em <strong>Salvar Favorito</strong>.
+                    <p className="mt-1 text-[11px] text-slate-500 dark:text-slate-400">
+                      Analise uma refeição e toque em <strong>Favoritar</strong>.
                     </p>
                   </div>
                 ) : (
@@ -947,12 +973,14 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                     {favorites.map((fav) => (
                       <div
                         key={fav.id}
-                        className="rounded-2xl border border-amber-200/80 bg-amber-50/40 p-3.5"
+                        className="rounded-2xl border border-amber-500/25 bg-amber-500/8 p-3.5"
                       >
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <p className="truncate text-sm font-bold text-slate-900">{fav.title}</p>
-                            <p className="text-xs font-semibold text-amber-800">
+                            <p className="truncate text-sm font-bold text-slate-900 dark:text-slate-100">
+                              {fav.title}
+                            </p>
+                            <p className="metric-num text-xs font-semibold text-amber-700 dark:text-amber-300">
                               {fav.totalCalories} kcal · P {Math.round(fav.totalProteinG)}g · C{' '}
                               {Math.round(fav.totalCarbsG)}g · G {Math.round(fav.totalFatG)}g
                             </p>
@@ -960,7 +988,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onRemoveFavorite(fav.id)}
-                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
                             aria-label="Remover favorito"
                           >
                             <Trash2 className="h-4 w-4" />
@@ -973,14 +1001,14 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                               onLogFavorite(fav);
                               setSavedToast(true);
                             }}
-                            className="flex-1 rounded-xl bg-slate-900 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                            className="flex-1 rounded-xl bg-emerald-500 py-2 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
                           >
                             Comer Novamente
                           </button>
                           <button
                             type="button"
                             onClick={() => handleLoadFavoriteToEditor(fav)}
-                            className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                            className="bevel-card-elevated rounded-xl px-3 py-2 text-xs font-bold text-slate-700 hover:border-emerald-500/40 dark:text-slate-200"
                           >
                             Editar
                           </button>
@@ -993,7 +1021,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
             )}
 
             {errorMsg && (
-              <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+              <div className="mt-3 flex items-start gap-2 rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-700 dark:text-rose-300">
                 <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{errorMsg}</span>
               </div>
@@ -1004,19 +1032,19 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
         {/* Right: Nutritional Result & Portion Adjuster */}
         <div ref={resultSectionRef} className="lg:col-span-7">
           {!result ? (
-            <div className="hidden h-full min-h-[340px] flex-col items-center justify-center rounded-3xl border border-slate-200/80 bg-white p-8 text-center shadow-sm lg:flex">
-              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-slate-100 text-slate-400">
+            <div className="bevel-card hidden h-full min-h-[340px] flex-col items-center justify-center rounded-3xl p-8 text-center lg:flex">
+              <div className="bevel-card-elevated flex h-14 w-14 items-center justify-center rounded-2xl text-slate-400">
                 <UtensilsCrossed className="h-7 w-7" />
               </div>
-              <h3 className="mt-4 text-base font-bold text-slate-800">
+              <h3 className="mt-4 text-base font-bold text-slate-800 dark:text-slate-200">
                 O resultado nutricional aparecerá aqui
               </h3>
-              <p className="mt-1 max-w-sm text-xs text-slate-500">
+              <p className="mt-1 max-w-sm text-xs text-slate-500 dark:text-slate-400">
                 Tire uma foto, escolha uma imagem da galeria, escreva o que comeu ou some alimentos da Tabela TACO ao lado.
               </p>
             </div>
           ) : (
-            <div className="space-y-4 rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm sm:p-6">
+            <div className="bevel-card space-y-4 rounded-3xl p-5 sm:p-6">
               {/* Result Header */}
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0 flex-1">
@@ -1024,10 +1052,10 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                     <span
                       className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
                         result.goalAlignment === 'ideal'
-                          ? 'bg-emerald-100 text-emerald-800'
+                          ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
                           : result.goalAlignment === 'atencao'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-rose-100 text-rose-800'
+                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                            : 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
                       }`}
                     >
                       {result.goalAlignment === 'ideal'
@@ -1036,7 +1064,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                           ? 'Ajuste sugerido'
                           : 'Caloria elevada'}
                     </span>
-                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                    <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:bg-white/8 dark:text-slate-300">
                       {SOURCE_LABELS[result.source]}
                     </span>
                   </div>
@@ -1044,50 +1072,66 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                     type="text"
                     value={result.dishTitle}
                     onChange={(e) => setResult({ ...result, dishTitle: e.target.value })}
-                    className="mt-1.5 w-full rounded-lg border border-transparent bg-transparent text-lg font-extrabold text-slate-900 hover:border-slate-200 focus:border-emerald-400 focus:bg-slate-50 focus:px-2 focus:outline-none"
+                    className="mt-1.5 w-full rounded-lg border border-transparent bg-transparent text-lg font-extrabold text-slate-950 hover:border-slate-200 focus:border-emerald-400 focus:bg-slate-50 focus:px-2 focus:outline-none dark:text-slate-50 dark:hover:border-white/10 dark:focus:bg-[#0B0D10]"
                   />
                 </div>
 
-                <div className="rounded-2xl bg-slate-900 px-4 py-2 text-right text-white">
-                  <p className="text-[10px] font-medium text-slate-400">Total</p>
-                  <p className="text-xl font-extrabold leading-none">
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/15 px-4 py-2 text-right">
+                  <p className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    Total
+                  </p>
+                  <p className="metric-num text-xl font-extrabold leading-none text-slate-950 dark:text-white">
                     {result.totalCalories}{' '}
-                    <span className="text-xs font-semibold text-emerald-400">kcal</span>
+                    <span className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                      kcal
+                    </span>
                   </p>
                 </div>
               </div>
 
               {/* Macros Strip */}
               <div className="grid grid-cols-3 gap-2.5">
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/70 p-3">
-                  <p className="text-[11px] font-semibold text-emerald-700">Proteínas</p>
-                  <p className="mt-0.5 text-lg font-extrabold text-slate-900">
+                <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-3">
+                  <p className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-300">
+                    Proteínas
+                  </p>
+                  <p className="metric-num mt-0.5 text-lg font-extrabold text-slate-950 dark:text-white">
                     {Math.round(result.totalProteinG)}g
                   </p>
                 </div>
-                <div className="rounded-2xl border border-amber-100 bg-amber-50/70 p-3">
-                  <p className="text-[11px] font-semibold text-amber-700">Carboidratos</p>
-                  <p className="mt-0.5 text-lg font-extrabold text-slate-900">
+                <div className="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-3">
+                  <p className="text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                    Carboidratos
+                  </p>
+                  <p className="metric-num mt-0.5 text-lg font-extrabold text-slate-950 dark:text-white">
                     {Math.round(result.totalCarbsG)}g
                   </p>
                 </div>
-                <div className="rounded-2xl border border-violet-100 bg-violet-50/70 p-3">
-                  <p className="text-[11px] font-semibold text-violet-700">Gorduras</p>
-                  <p className="mt-0.5 text-lg font-extrabold text-slate-900">
+                <div className="rounded-2xl border border-sky-500/20 bg-sky-500/10 p-3">
+                  <p className="text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                    Gorduras
+                  </p>
+                  <p className="metric-num mt-0.5 text-lg font-extrabold text-slate-950 dark:text-white">
                     {Math.round(result.totalFatG)}g
                   </p>
                 </div>
               </div>
 
               {/* AI Coach Feedback */}
-              <div className="rounded-2xl border border-slate-200 bg-slate-50 p-3.5 text-xs leading-relaxed text-slate-700">
+              <div className="bevel-card-elevated rounded-2xl p-3.5 text-xs leading-relaxed text-slate-700 dark:text-slate-300">
                 <div className="flex items-start gap-2">
-                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+                  <Sparkles className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />
                   <div>
                     <p>{result.aiFeedback}</p>
-                    <p className="mt-1 font-bold text-slate-800">
+                    <p className="mt-1 font-bold text-slate-800 dark:text-slate-100">
                       Saldo após registrar:{' '}
-                      <span className={remainingAfterMeal < 0 ? 'text-rose-600' : 'text-emerald-700'}>
+                      <span
+                        className={
+                          remainingAfterMeal < 0
+                            ? 'text-rose-500'
+                            : 'text-emerald-600 dark:text-emerald-400'
+                        }
+                      >
                         {remainingAfterMeal >= 0
                           ? `restarão ${remainingAfterMeal} kcal hoje.`
                           : `excederá ${Math.abs(remainingAfterMeal)} kcal da meta.`}
@@ -1100,7 +1144,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
               {/* Detected Food Items with Lossless Gram Sliders */}
               <div>
                 <div className="mb-2.5 flex items-center justify-between gap-2">
-                  <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500">
+                  <h3 className="flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                     <Sliders className="h-3.5 w-3.5" />
                     Itens ({result.items.length}) — ajuste as gramas
                   </h3>
@@ -1108,14 +1152,14 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                     <button
                       type="button"
                       onClick={() => setResult(null)}
-                      className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100"
+                      className="rounded-lg px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/8"
                     >
                       Limpar
                     </button>
                     <button
                       type="button"
                       onClick={() => setShowAddForm((v) => !v)}
-                      className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200"
+                      className="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-slate-200 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/14"
                     >
                       <Plus className="h-3.5 w-3.5" />
                       Item
@@ -1126,7 +1170,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                 {showAddForm && (
                   <form
                     onSubmit={handleAddManualItem}
-                    className="mb-3 grid grid-cols-2 gap-2 rounded-2xl border border-emerald-200 bg-emerald-50/40 p-3 sm:grid-cols-6"
+                    className="mb-3 grid grid-cols-2 gap-2 rounded-2xl border border-emerald-500/25 bg-emerald-500/8 p-3 sm:grid-cols-6"
                   >
                     <input
                       type="text"
@@ -1134,7 +1178,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       placeholder="Alimento"
                       value={newFoodName}
                       onChange={(e) => setNewFoodName(e.target.value)}
-                      className="col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs"
+                      className="col-span-2 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                     />
                     <input
                       type="number"
@@ -1142,7 +1186,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       value={newFoodGrams}
                       onChange={(e) => setNewFoodGrams(Number(e.target.value))}
                       placeholder="g"
-                      className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="metric-num rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                     />
                     <input
                       type="number"
@@ -1150,7 +1194,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                       value={newFoodKcal}
                       onChange={(e) => setNewFoodKcal(Number(e.target.value))}
                       placeholder="kcal"
-                      className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                      className="metric-num rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                     />
                     <div className="col-span-2 flex items-center gap-1.5">
                       <input
@@ -1159,7 +1203,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                         value={newFoodP}
                         onChange={(e) => setNewFoodP(Number(e.target.value))}
                         placeholder="P"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs"
+                        className="metric-num w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                       />
                       <input
                         type="number"
@@ -1167,7 +1211,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                         value={newFoodC}
                         onChange={(e) => setNewFoodC(Number(e.target.value))}
                         placeholder="C"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs"
+                        className="metric-num w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                       />
                       <input
                         type="number"
@@ -1175,12 +1219,12 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                         value={newFoodF}
                         onChange={(e) => setNewFoodF(Number(e.target.value))}
                         placeholder="G"
-                        className="w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs"
+                        className="metric-num w-full rounded-xl border border-slate-200 bg-white px-2 py-1.5 text-xs text-slate-900 dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
                       />
                     </div>
                     <button
                       type="submit"
-                      className="col-span-2 rounded-xl bg-emerald-600 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 sm:col-span-6"
+                      className="col-span-2 rounded-xl bg-emerald-500 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400 sm:col-span-6"
                     >
                       Incluir item
                     </button>
@@ -1191,26 +1235,25 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                   {result.items.map((item) => {
                     const sliderMax = Math.max(450, Math.ceil((item.portionGrams + 100) / 50) * 50);
                     return (
-                      <div
-                        key={item.id}
-                        className="rounded-2xl border border-slate-200/80 bg-slate-50/50 p-3"
-                      >
+                      <div key={item.id} className="bevel-card-elevated rounded-2xl p-3">
                         <div className="flex items-start justify-between gap-2">
                           <div>
-                            <p className="text-xs font-bold text-slate-900">{item.name}</p>
-                            <p className="text-[11px] text-slate-500">
+                            <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                              {item.name}
+                            </p>
+                            <p className="metric-num text-[11px] text-slate-500 dark:text-slate-400">
                               {item.portionLabel} · P {item.proteinG}g · C {item.carbsG}g · G{' '}
                               {item.fatG}g
                             </p>
                           </div>
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-extrabold text-slate-900">
+                            <span className="metric-num text-xs font-extrabold text-slate-900 dark:text-slate-100">
                               {item.calories} kcal
                             </span>
                             <button
                               type="button"
                               onClick={() => handleDeleteItem(item.id)}
-                              className="rounded-lg p-1 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                              className="rounded-lg p-1 text-slate-400 hover:bg-rose-500/15 hover:text-rose-500"
                               aria-label={`Remover ${item.name}`}
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -1219,7 +1262,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                         </div>
 
                         <div className="mt-2 flex items-center gap-3">
-                          <span className="w-12 text-[11px] font-bold text-slate-600">
+                          <span className="metric-num w-12 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                             {item.portionGrams}g
                           </span>
                           <input
@@ -1229,7 +1272,7 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                             step={5}
                             value={item.portionGrams}
                             onChange={(e) => handleScaleItem(item.id, Number(e.target.value))}
-                            className="h-1.5 flex-1 cursor-pointer accent-emerald-600"
+                            className="h-1.5 flex-1 cursor-pointer accent-emerald-500"
                           />
                         </div>
                       </div>
@@ -1239,20 +1282,20 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
               </div>
 
               {/* Action Bar */}
-              <div className="flex flex-col gap-2.5 border-t border-slate-100 pt-4 sm:flex-row sm:items-center">
+              <div className="flex flex-col gap-2.5 border-t border-slate-200/70 pt-4 dark:border-white/8 sm:flex-row sm:items-center">
                 <button
                   type="button"
                   disabled={result.items.length === 0}
                   onClick={handleSaveAsFavorite}
                   className={`inline-flex items-center justify-center gap-1.5 rounded-2xl border px-4 py-3 text-xs font-bold transition ${
                     favoritedToast
-                      ? 'border-amber-300 bg-amber-100 text-amber-900'
-                      : 'border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                      ? 'border-amber-500/40 bg-amber-500/20 text-amber-800 dark:text-amber-200'
+                      : 'border-amber-500/25 bg-amber-500/10 text-amber-700 hover:bg-amber-500/18 dark:text-amber-300'
                   }`}
                 >
                   {favoritedToast ? (
                     <>
-                      <BookmarkCheck className="h-4 w-4 text-amber-700" />
+                      <BookmarkCheck className="h-4 w-4" />
                       Favoritado!
                     </>
                   ) : (
@@ -1264,15 +1307,15 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                 </button>
 
                 {savedToast ? (
-                  <div className="flex flex-1 items-center justify-between gap-2 rounded-2xl bg-emerald-50 px-4 py-2.5 text-emerald-800">
+                  <div className="flex flex-1 items-center justify-between gap-2 rounded-2xl border border-emerald-500/30 bg-emerald-500/12 px-4 py-2.5 text-emerald-800 dark:text-emerald-200">
                     <span className="inline-flex items-center gap-1.5 text-xs font-bold">
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                      <CheckCircle2 className="h-4 w-4 text-emerald-500" />
                       Salvo em {formatDateFriendly(selectedDateKey)}!
                     </span>
                     <button
                       type="button"
                       onClick={onGoToOverview}
-                      className="rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700"
+                      className="rounded-xl bg-emerald-500 px-3 py-1.5 text-xs font-extrabold text-slate-950 hover:bg-emerald-400"
                     >
                       Ver Diário
                     </button>
@@ -1282,9 +1325,9 @@ export const PlateScannerView: React.FC<PlateScannerViewProps> = ({
                     type="button"
                     disabled={result.items.length === 0}
                     onClick={handleLogToDiary}
-                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-slate-900 px-5 py-3 text-sm font-bold text-white shadow-md transition hover:bg-slate-800 disabled:opacity-50"
+                    className="flex flex-1 items-center justify-center gap-2 rounded-2xl bg-emerald-500 px-5 py-3 text-sm font-extrabold text-slate-950 shadow-md shadow-emerald-500/20 transition hover:bg-emerald-400 disabled:opacity-50"
                   >
-                    <CheckCircle2 className="h-5 w-5 text-emerald-400" />
+                    <CheckCircle2 className="h-5 w-5" />
                     Registrar no Diário ({result.totalCalories} kcal)
                   </button>
                 )}

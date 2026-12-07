@@ -15,8 +15,7 @@ export interface WeightRegressionStats {
 
 function dateKeyToEpochDays(dateKey: string): number {
   const [y, m, d] = dateKey.split('-').map(Number);
-  const dt = new Date(y, (m || 1) - 1, d || 1);
-  return Math.floor(dt.getTime() / (1000 * 60 * 60 * 24));
+  return Math.round(Date.UTC(y, (m || 1) - 1, d || 1) / (1000 * 60 * 60 * 24));
 }
 
 export function calculateWeightLinearRegression(

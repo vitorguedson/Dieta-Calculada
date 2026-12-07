@@ -1,5 +1,38 @@
 import { TACO_FOODS, TacoFood, tacoToFoodItem } from '../data/tacoDatabase';
-import { DietPlan, FavoriteMeal, FoodItem, MealLog, UserProfile } from '../types';
+import { DailyHabitsLog, DietPlan, FavoriteMeal, FoodItem, MealLog, UserProfile } from '../types';
+
+export type SemanticTone = 'optimal' | 'attention' | 'alert';
+
+export interface ScoreContributor {
+  id: string;
+  label: string;
+  detail: string;
+  impact: 'positive' | 'neutral' | 'negative';
+}
+
+export interface NutritionScoreResult {
+  score: number; // 0-100
+  isUnlocked: boolean; // Bevel rule: unlocks officially at >= 30% of daily calorie target
+  unlockProgressPct: number; // 0-100 toward unlock threshold
+  tone: SemanticTone;
+  statusLabel: string;
+  breakdown: {
+    caloriePrecision: number; // 0-25
+    proteinScore: number; // 0-25
+    foodQuality: number; // 0-25
+    micronutrientBalance: number; // 0-25
+  };
+  contributors: ScoreContributor[];
+}
+
+export interface DailyBriefing {
+  tone: SemanticTone;
+  badge: string;
+  headline: string;
+  recommendation: string;
+  suggestedPrompt: string;
+  projectedScore: number | null;
+}
 
 export interface SmartFoodRecommendation {
   id: string;
@@ -40,8 +73,237 @@ export interface DailyBudgetGuidance {
   budgetStatus: 'confortavel' | 'atencao' | 'limite';
   statusHeadline: string;
   priorityMacro: 'protein' | 'carbs' | 'fat' | 'balanced';
+  nutritionScore: NutritionScoreResult;
+  dailyBriefing: DailyBriefing;
   canEatNow: SmartFoodRecommendation[];
   avoidNow: AvoidAlert[];
+}
+
+export function calculateNutritionScore(params: {
+  meals: MealLog[];
+  targetCalories: number;
+  targetProteinG: number;
+  targetFiberG: number;
+  maxSodiumMg?: number;
+  maxSugarG?: number;
+}): NutritionScoreResult {
+  const {
+    meals,
+    targetCalories,
+    targetProteinG,
+    targetFiberG,
+    maxSodiumMg = 2000,
+    maxSugarG = Math.max(25, Math.round((targetCalories * 0.1) / 4)),
+  } = params;
+
+  const safeTargetKcal = Math.max(1200, targetCalories);
+  const safeTargetProtein = Math.max(40, targetProteinG);
+  const safeTargetFiber = Math.max(18, targetFiberG);
+
+  const consumedCalories = meals.reduce((acc, m) => acc + m.totalCalories, 0);
+  const consumedProtein = meals.reduce((acc, m) => acc + m.totalProteinG, 0);
+
+  let consumedFiberG = 0;
+  let consumedSodiumMg = 0;
+  let consumedSugarG = 0;
+  let totalItemsCount = 0;
+  let inNaturaItemsCount = 0;
+  let ultraProcessedCount = 0;
+
+  for (const meal of meals) {
+    for (const item of meal.items) {
+      totalItemsCount++;
+      consumedFiberG += item.fiberG ?? 0;
+      consumedSodiumMg += item.sodiumMg ?? 0;
+      consumedSugarG += item.sugarG ?? 0;
+      const nova = item.novaGroup ?? 1;
+      if (nova <= 2) inNaturaItemsCount++;
+      if (nova === 4) ultraProcessedCount++;
+    }
+  }
+
+  const unlockKcalThreshold = safeTargetKcal * 0.3;
+  const unlockProgressPct = Math.min(
+    100,
+    Math.round((consumedCalories / Math.max(1, unlockKcalThreshold)) * 100)
+  );
+  const isUnlocked = meals.length > 0 && consumedCalories >= unlockKcalThreshold;
+
+  if (meals.length === 0 || consumedCalories <= 0) {
+    return {
+      score: 0,
+      isUnlocked: false,
+      unlockProgressPct: 0,
+      tone: 'attention',
+      statusLabel: 'Aguardando registros',
+      breakdown: {
+        caloriePrecision: 0,
+        proteinScore: 0,
+        foodQuality: 0,
+        micronutrientBalance: 0,
+      },
+      contributors: [
+        {
+          id: 'empty',
+          label: 'Registre sua primeira refeição',
+          detail: `A nota oficial destrava ao atingir ~${Math.round(unlockKcalThreshold)} kcal (30% da meta).`,
+          impact: 'neutral',
+        },
+      ],
+    };
+  }
+
+  const kcalRatio = consumedCalories / safeTargetKcal;
+  const pacingFactor = Math.min(1, Math.max(0.3, kcalRatio));
+  const inNaturaPct =
+    totalItemsCount > 0 ? Math.round((inNaturaItemsCount / totalItemsCount) * 100) : 100;
+
+  // 1) Calorie precision (0-25): rewards staying on pace and penalizes overshooting > 108%
+  let caloriePrecision = 0;
+  if (kcalRatio <= 1.08) {
+    if (kcalRatio >= 0.3) {
+      caloriePrecision = Math.round(17 + Math.min(1, kcalRatio / 0.92) * 8);
+    } else {
+      caloriePrecision = Math.round((kcalRatio / 0.3) * 17);
+    }
+  } else {
+    caloriePrecision = Math.max(0, Math.round(25 - (kcalRatio - 1.08) * 75));
+  }
+
+  // 2) Protein score (0-25): evaluates protein pacing relative to calories consumed so far
+  const expectedProtein = safeTargetProtein * pacingFactor;
+  const proteinPacingRatio = consumedProtein / Math.max(1, expectedProtein);
+  const proteinScore = Math.max(0, Math.min(25, Math.round(proteinPacingRatio * 25)));
+
+  // 3) Food quality TACO / NOVA (0-25)
+  const rawQuality = Math.round((inNaturaPct / 100) * 25);
+  const foodQuality = Math.max(0, Math.min(25, rawQuality - ultraProcessedCount * 3));
+
+  // 4) Micronutrient balance (0-25): Fiber (13) + Sodium control (6) + Sugar control (6)
+  const expectedFiber = safeTargetFiber * pacingFactor;
+  const fiberPoints = Math.max(
+    0,
+    Math.min(13, Math.round((consumedFiberG / Math.max(1, expectedFiber)) * 13))
+  );
+
+  const sodiumRatio = consumedSodiumMg / Math.max(1, maxSodiumMg);
+  const sodiumPoints =
+    sodiumRatio <= 0.75
+      ? 6
+      : Math.max(0, Math.round(6 * (1 - (sodiumRatio - 0.75) / 0.45)));
+
+  const sugarRatio = consumedSugarG / Math.max(1, maxSugarG);
+  const sugarPoints =
+    sugarRatio <= 0.75
+      ? 6
+      : Math.max(0, Math.round(6 * (1 - (sugarRatio - 0.75) / 0.45)));
+
+  const micronutrientBalance = fiberPoints + sodiumPoints + sugarPoints;
+
+  const score = Math.max(
+    0,
+    Math.min(100, caloriePrecision + proteinScore + foodQuality + micronutrientBalance)
+  );
+
+  const tone: SemanticTone = score >= 75 ? 'optimal' : score >= 52 ? 'attention' : 'alert';
+  const statusLabel =
+    !isUnlocked
+      ? 'Prévia em formação'
+      : score >= 85
+        ? 'Excelente'
+        : score >= 75
+          ? 'Ótimo'
+          : score >= 52
+            ? 'Em ajuste'
+            : 'Atenção';
+
+  const contributors: ScoreContributor[] = [];
+
+  if (proteinPacingRatio >= 0.85) {
+    contributors.push({
+      id: 'protein-high',
+      label: 'Proteína no ritmo',
+      detail: `${Math.round(consumedProtein)}g de ${safeTargetProtein}g`,
+      impact: 'positive',
+    });
+  } else {
+    contributors.push({
+      id: 'protein-low',
+      label: 'Proteína abaixo',
+      detail: `${Math.round((consumedProtein / safeTargetProtein) * 100)}% da meta`,
+      impact: 'negative',
+    });
+  }
+
+  if (inNaturaPct >= 75 && ultraProcessedCount === 0) {
+    contributors.push({
+      id: 'nova-clean',
+      label: `${inNaturaPct}% in natura`,
+      detail: 'Base TACO limpa',
+      impact: 'positive',
+    });
+  } else if (ultraProcessedCount > 0) {
+    contributors.push({
+      id: 'nova-4',
+      label: `${ultraProcessedCount} ultraprocessado${ultraProcessedCount > 1 ? 's' : ''}`,
+      detail: 'NOVA 4 reduz a nota',
+      impact: 'negative',
+    });
+  }
+
+  if (fiberPoints >= 10) {
+    contributors.push({
+      id: 'fiber-good',
+      label: 'Boas fibras',
+      detail: `${consumedFiberG.toFixed(1)}g/${safeTargetFiber}g`,
+      impact: 'positive',
+    });
+  } else {
+    contributors.push({
+      id: 'fiber-low',
+      label: 'Fibras baixas',
+      detail: `Faltam ${Math.max(0, Math.round(safeTargetFiber - consumedFiberG))}g`,
+      impact: 'negative',
+    });
+  }
+
+  if (kcalRatio > 1.08) {
+    contributors.push({
+      id: 'kcal-over',
+      label: 'Acima das calorias',
+      detail: `+${Math.round(consumedCalories - safeTargetKcal)} kcal`,
+      impact: 'negative',
+    });
+  } else if (sodiumRatio > 0.85) {
+    contributors.push({
+      id: 'sodium-high',
+      label: 'Sódio elevado',
+      detail: `${Math.round(consumedSodiumMg)}mg OMS`,
+      impact: 'negative',
+    });
+  } else if (sugarRatio > 0.85) {
+    contributors.push({
+      id: 'sugar-high',
+      label: 'Açúcar perto do teto',
+      detail: `${consumedSugarG.toFixed(0)}g/${maxSugarG}g`,
+      impact: 'negative',
+    });
+  }
+
+  return {
+    score,
+    isUnlocked,
+    unlockProgressPct,
+    tone,
+    statusLabel,
+    breakdown: {
+      caloriePrecision,
+      proteinScore,
+      foodQuality,
+      micronutrientBalance,
+    },
+    contributors: contributors.slice(0, 4),
+  };
 }
 
 export function buildDailyBudgetGuidance(params: {
@@ -51,8 +313,18 @@ export function buildDailyBudgetGuidance(params: {
   todayMeals: MealLog[];
   allMeals: MealLog[];
   favorites: FavoriteMeal[];
+  waterCupsToday?: number;
+  todayHabits?: DailyHabitsLog;
 }): DailyBudgetGuidance {
-  const { dietPlan, activeCalorieTarget, todayMeals, allMeals, favorites } = params;
+  const {
+    dietPlan,
+    activeCalorieTarget,
+    todayMeals,
+    allMeals,
+    favorites,
+    waterCupsToday = 0,
+    todayHabits = {},
+  } = params;
 
   const consumedCalories = todayMeals.reduce((acc, m) => acc + m.totalCalories, 0);
   const consumedProtein = todayMeals.reduce((acc, m) => acc + m.totalProteinG, 0);
@@ -301,6 +573,97 @@ export function buildDailyBudgetGuidance(params: {
     basis: 'NOVA 4',
   });
 
+  // 3) Compute Nutrition Score (0-100)
+  const nutritionScore = calculateNutritionScore({
+    meals: todayMeals,
+    targetCalories: activeCalorieTarget,
+    targetProteinG: dietPlan.proteinG,
+    targetFiberG: dietPlan.fiberG,
+    maxSodiumMg,
+    maxSugarG,
+  });
+
+  // 4) Build Smart Daily Briefing (Bevel Intelligence-style on-screen synthesis)
+  const proteinPct = Math.min(130, Math.round((consumedProtein / Math.max(1, dietPlan.proteinG)) * 100));
+  const missingFiberG = Math.max(0, Math.round(dietPlan.fiberG - consumedFiberG));
+  const targetWaterCups = Math.max(6, Math.round((dietPlan.waterLiters * 1000) / 250));
+  const missingWaterCups = Math.max(0, targetWaterCups - waterCupsToday);
+  const topSuggestion = canEatNow[0];
+  const fiberSuggestion =
+    canEatNow.find((c) => (c.itemPayload.fiberG ?? 0) >= 2.5) || topSuggestion;
+
+  let dailyBriefing: DailyBriefing;
+
+  if (todayMeals.length === 0) {
+    dailyBriefing = {
+      tone: 'attention',
+      badge: 'Briefing Inicial',
+      headline: `Meta de hoje: ${activeCalorieTarget} kcal e ${dietPlan.proteinG}g de proteína.`,
+      recommendation: topSuggestion
+        ? `Comece registrando sua primeira refeição (ex.: ${topSuggestion.name}) para destravar seu Nutrition Score e acompanhar a qualidade em tempo real.`
+        : 'Registre sua primeira refeição pelo botão + para destravar seu Nutrition Score do dia.',
+      suggestedPrompt: 'Monte uma sugestão de café da manhã ou primeira refeição para bater minhas metas hoje.',
+      projectedScore: null,
+    };
+  } else if (remainingCalories < -150) {
+    dailyBriefing = {
+      tone: 'alert',
+      badge: 'Alerta de Saldo',
+      headline: `Você passou ${Math.abs(remainingCalories)} kcal da meta (${nutritionScore.score}/100 no Nutrition Score).`,
+      recommendation:
+        missingWaterCups > 2
+          ? `Priorize apenas água (${missingWaterCups} copos restantes), chás ou vegetais leves agora e feche o dia sem ultraprocessados para preservar sua média semanal.`
+          : 'Encerre o dia com líquidos sem calorias ou vegetais livres e retome o ritmo normal amanhã sem compensações extremas.',
+      suggestedPrompt: `Passei ${Math.abs(remainingCalories)} kcal hoje. Como ajustar o restante do dia e amanhã sem prejudicar meu objetivo?`,
+      projectedScore: null,
+    };
+  } else if (proteinPct >= 75 && missingFiberG >= 6) {
+    const projected = Math.min(98, Math.max(84, nutritionScore.score + 8));
+    const pickLabel = fiberSuggestion
+      ? `${fiberSuggestion.name} (${fiberSuggestion.calories} kcal)`
+      : 'aveia + fruta com casca';
+    dailyBriefing = {
+      tone: nutritionScore.score >= 75 ? 'optimal' : 'attention',
+      badge: 'IA · Síntese do Dia',
+      headline: `Sua proteína está em ${proteinPct}%, mas ainda faltam ${missingFiberG}g de fibras.`,
+      recommendation: `Incluir ${pickLabel} aproveita os ${Math.max(0, remainingCalories)} kcal restantes e pode levar seu score acima de ${projected}.`,
+      suggestedPrompt: `Minha proteína está em ${proteinPct}% e faltam ${missingFiberG}g de fibras dentro de ${Math.max(0, remainingCalories)} kcal. Sugira um lanche rápido da TACO.`,
+      projectedScore: projected,
+    };
+  } else if (priorityMacro === 'protein' && remainingProteinG >= 20) {
+    const projected = Math.min(96, Math.max(82, nutritionScore.score + 10));
+    const proteinPick =
+      canEatNow.find((c) => c.proteinG >= 14) || topSuggestion;
+    dailyBriefing = {
+      tone: proteinPct < 55 && consumedCalories > activeCalorieTarget * 0.55 ? 'alert' : 'attention',
+      badge: 'IA · Foco em Proteína',
+      headline: `Proteína em ${proteinPct}% (faltam ${remainingProteinG}g) com ${Math.max(0, remainingCalories)} kcal no saldo.`,
+      recommendation: proteinPick
+        ? `Priorize ${proteinPick.name} (${Math.round(proteinPick.proteinG)}g prot · ${proteinPick.calories} kcal) na próxima refeição para subir o score para ~${projected}.`
+        : 'Priorize uma fonte de proteína magra na próxima refeição para equilibrar sua densidade proteica.',
+      suggestedPrompt: `Faltam ${remainingProteinG}g de proteína em ${Math.max(0, remainingCalories)} kcal hoje. O que comer agora?`,
+      projectedScore: projected,
+    };
+  } else {
+    const habitsDone = Object.values(todayHabits).filter(Boolean).length;
+    const waterNote =
+      missingWaterCups >= 3
+        ? ` Lembre-se de completar a hidratação (${missingWaterCups} copos restantes).`
+        : habitsDone === 0
+          ? ' Faça seu check-in rápido de hábitos no botão +.'
+          : '';
+    dailyBriefing = {
+      tone: nutritionScore.tone,
+      badge: nutritionScore.score >= 80 ? 'IA · Ritmo Excelente' : 'IA · Síntese do Dia',
+      headline: `Nutrition Score em ${nutritionScore.score}/100 com ${inNaturaPct}% de alimentos in natura e proteína em ${proteinPct}%.`,
+      recommendation: topSuggestion
+        ? `Restam ${Math.max(0, remainingCalories)} kcal — ${topSuggestion.name} (${topSuggestion.calories} kcal) encaixa com precisão.${waterNote}`
+        : `Restam ${Math.max(0, remainingCalories)} kcal para fechar a meta com consistência.${waterNote}`,
+      suggestedPrompt: `Analise meu dia atual (Score ${nutritionScore.score}/100, ${remainingCalories} kcal restantes) e me diga como fechar o dia com nota máxima.`,
+      projectedScore: Math.min(99, nutritionScore.score + 5),
+    };
+  }
+
   return {
     consumedCalories,
     targetCalories: activeCalorieTarget,
@@ -318,6 +681,8 @@ export function buildDailyBudgetGuidance(params: {
     budgetStatus,
     statusHeadline,
     priorityMacro,
+    nutritionScore,
+    dailyBriefing,
     canEatNow,
     avoidNow: avoidNow.slice(0, 4),
   };

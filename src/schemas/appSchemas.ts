@@ -33,10 +33,24 @@ export const aiProviderConfigSchema = z.object({
   localModel: z.string().default('llama3.2'),
 });
 
-export const homeWidgetIdSchema = z.enum([
+export const themeModeSchema = z.enum(['dark', 'light']);
+
+export const dailyHabitsLogSchema = z.object({
+  good_sleep: z.boolean().optional(),
+  no_ultraprocessed: z.boolean().optional(),
+  supplement: z.boolean().optional(),
+  mindful_caffeine: z.boolean().optional(),
+});
+
+export const habitsMapSchema = z.record(z.string(), dailyHabitsLogSchema);
+
+// Accept legacy ids ('hydration', 'training_rec') during parsing so old localStorage/backups never fail
+export const legacyHomeWidgetIdSchema = z.enum([
+  'ai_briefing',
   'calories_macros',
   'smart_budget',
   'diary',
+  'habits',
   'favorites',
   'weight_meta',
   'hydration',
@@ -44,7 +58,7 @@ export const homeWidgetIdSchema = z.enum([
 ]);
 
 export const homeWidgetConfigSchema = z.object({
-  id: homeWidgetIdSchema,
+  id: legacyHomeWidgetIdSchema,
   visible: z.boolean(),
 });
 
@@ -171,7 +185,9 @@ export const appBackupPayloadSchema = z.object({
   workoutLoads: workoutLoadsMapSchema.optional().default({}),
   completedWorkouts: z.array(z.string()).optional().default([]),
   waterMap: waterMapSchema,
-  isTrainingDay: z.boolean(),
+  habitsMap: habitsMapSchema.optional().default({}),
+  theme: themeModeSchema.optional(),
+  isTrainingDay: z.boolean().optional().default(false),
   homeLayout: z.array(homeWidgetConfigSchema).optional(),
 });
 

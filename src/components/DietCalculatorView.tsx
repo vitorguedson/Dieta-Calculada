@@ -1,15 +1,13 @@
 import React from 'react';
 import {
   Utensils,
-  Flame,
   Droplets,
   Wheat,
-  Activity,
-  Dumbbell,
-  ArrowRight,
   Check,
   Clock,
   Zap,
+  ShieldCheck,
+  Leaf,
 } from 'lucide-react';
 import { ActivityLevel, DietPlan, GoalType, UserProfile } from '../types';
 import { ACTIVITY_META, GOAL_META } from '../engine/nutritionEngine';
@@ -18,7 +16,6 @@ interface DietCalculatorViewProps {
   profile: UserProfile;
   onUpdateProfile: (patch: Partial<UserProfile>) => void;
   dietPlan: DietPlan;
-  onNavigateToTraining: () => void;
   onNavigateToScanner: () => void;
 }
 
@@ -26,7 +23,6 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
   profile,
   onUpdateProfile,
   dietPlan,
-  onNavigateToTraining,
   onNavigateToScanner,
 }) => {
   const goalInfo = GOAL_META[profile.goal];
@@ -46,36 +42,31 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
     setHeightDraft(String(profile.heightCm));
   }, [profile.heightCm]);
 
+  const maxSugarG = Math.round((dietPlan.targetCalories * 0.1) / 4);
+
   return (
     <div className="space-y-6">
       {/* Header */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/25 bg-emerald-500/12 px-3 py-1 text-xs font-bold text-emerald-700 dark:text-emerald-300">
             <Utensils className="h-3.5 w-3.5" />
-            Vertente 2 · Cálculo Nutricional
+            Metas & Plano Nutricional
           </span>
-          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="mt-2 text-2xl font-extrabold tracking-tight text-slate-950 dark:text-slate-50">
             Sua Dieta Calculada por Objetivo
           </h1>
-          <p className="text-sm text-slate-500">
-            Ajuste seus dados corporais e objetivo abaixo — os macros, calorias de treino/descanso e seu plano de treino atualizam juntos em tempo real.
+          <p className="text-sm text-slate-500 dark:text-slate-400">
+            Ajuste seus dados corporais e objetivo abaixo — calorias, macros, fibras e o cálculo do Nutrition Score atualizam em tempo real.
           </p>
         </div>
-
-        <button
-          onClick={onNavigateToTraining}
-          className="inline-flex items-center gap-2 self-start rounded-2xl border border-indigo-200 bg-indigo-50 px-4 py-2.5 text-xs font-bold text-indigo-800 transition hover:bg-indigo-100"
-        >
-          <Dumbbell className="h-4 w-4" />
-          Ver Treino Sincronizado
-          <ArrowRight className="h-3.5 w-3.5" />
-        </button>
       </div>
 
       {/* Goal Selector Cards */}
-      <section className="rounded-3xl border border-slate-200/80 bg-white p-5 shadow-sm">
-        <h2 className="text-sm font-bold text-slate-900">1. Escolha seu Objetivo Principal</h2>
+      <section className="bevel-card rounded-3xl p-5">
+        <h2 className="text-sm font-bold text-slate-900 dark:text-slate-100">
+          1. Escolha seu Objetivo Principal
+        </h2>
         <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {(Object.keys(GOAL_META) as GoalType[]).map((goalKey) => {
             const meta = GOAL_META[goalKey];
@@ -87,23 +78,19 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                 onClick={() => onUpdateProfile({ goal: goalKey })}
                 className={`relative flex flex-col justify-between rounded-2xl border p-4 text-left transition ${
                   selected
-                    ? 'border-slate-900 bg-slate-900 text-white shadow-md'
-                    : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 hover:bg-white'
+                    ? 'border-emerald-500 bg-emerald-500/15 text-slate-950 shadow-sm dark:text-white'
+                    : 'border-slate-200 bg-slate-50/70 text-slate-800 hover:border-slate-300 dark:border-white/8 dark:bg-white/4 dark:text-slate-200 dark:hover:bg-white/8'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-extrabold">{meta.shortLabel}</span>
                   {selected && (
-                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-400 text-slate-950">
+                    <span className="flex h-5 w-5 items-center justify-center rounded-full bg-emerald-500 text-slate-950">
                       <Check className="h-3 w-3 stroke-[3]" />
                     </span>
                   )}
                 </div>
-                <p
-                  className={`mt-2 text-[11px] leading-relaxed ${
-                    selected ? 'text-slate-300' : 'text-slate-500'
-                  }`}
-                >
+                <p className="mt-2 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
                   {meta.tagline}
                 </p>
               </button>
@@ -115,22 +102,28 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
       {/* Main Split: Biometrics Form (Left) + Metabolic Results (Right) */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         {/* Biometrics Form */}
-        <div className="space-y-5 rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-5">
-          <h2 className="text-base font-bold text-slate-900">2. Perfil Corporal & Rotina</h2>
+        <div className="bevel-card space-y-5 rounded-3xl p-6 lg:col-span-5">
+          <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+            2. Perfil Corporal & Rotina
+          </h2>
 
           <div className="grid grid-cols-2 gap-3">
             <div className="col-span-2">
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Seu Nome</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Seu Nome
+              </label>
               <input
                 type="text"
                 value={profile.name}
                 onChange={(e) => onUpdateProfile({ name: e.target.value })}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-medium text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
               />
             </div>
 
             <div className="col-span-2">
-              <label className="mb-1.5 block text-xs font-semibold text-slate-600">Sexo Biológico (para TMB)</label>
+              <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Sexo Biológico (para TMB)
+              </label>
               <div className="grid grid-cols-2 gap-2">
                 {(['male', 'female'] as const).map((sex) => (
                   <button
@@ -139,8 +132,8 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                     onClick={() => onUpdateProfile({ sex })}
                     className={`rounded-xl py-2.5 text-xs font-bold transition ${
                       profile.sex === sex
-                        ? 'bg-slate-900 text-white shadow-xs'
-                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
+                        ? 'bg-emerald-500 text-slate-950 shadow-xs'
+                        : 'border border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100 dark:border-white/10 dark:bg-white/4 dark:text-slate-300 dark:hover:bg-white/8'
                     }`}
                   >
                     {sex === 'male' ? 'Masculino' : 'Feminino'}
@@ -150,7 +143,9 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Idade (anos)</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Idade (anos)
+              </label>
               <input
                 type="number"
                 inputMode="numeric"
@@ -166,16 +161,21 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                   }
                 }}
                 onBlur={() => {
-                  const clamped = Math.max(14, Math.min(95, Math.round(Number(ageDraft) || profile.age)));
+                  const clamped = Math.max(
+                    14,
+                    Math.min(95, Math.round(Number(ageDraft) || profile.age))
+                  );
                   setAgeDraft(String(clamped));
                   onUpdateProfile({ age: clamped });
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="metric-num w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
               />
             </div>
 
             <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Peso (kg)</label>
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Peso (kg)
+              </label>
               <input
                 type="number"
                 inputMode="decimal"
@@ -193,17 +193,22 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                 }}
                 onBlur={() => {
                   const clamped = Number(
-                    Math.max(30, Math.min(250, Number(weightDraft.replace(',', '.')) || profile.weightKg)).toFixed(1)
+                    Math.max(
+                      30,
+                      Math.min(250, Number(weightDraft.replace(',', '.')) || profile.weightKg)
+                    ).toFixed(1)
                   );
                   setWeightDraft(String(clamped));
                   onUpdateProfile({ weightKg: clamped });
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="metric-num w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
               />
             </div>
 
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">Altura (cm)</label>
+            <div className="col-span-2">
+              <label className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+                Altura (cm)
+              </label>
               <input
                 type="number"
                 inputMode="numeric"
@@ -226,31 +231,14 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                   setHeightDraft(String(clamped));
                   onUpdateProfile({ heightCm: clamped });
                 }}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
+                className="metric-num w-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-sm font-bold text-slate-900 focus:border-emerald-500 focus:bg-white focus:outline-none dark:border-white/10 dark:bg-[#0B0D10] dark:text-slate-100"
               />
-            </div>
-
-            <div>
-              <label className="mb-1 block text-xs font-semibold text-slate-600">
-                Treinos / semana
-              </label>
-              <select
-                value={profile.trainingDaysPerWeek}
-                onChange={(e) => onUpdateProfile({ trainingDaysPerWeek: Number(e.target.value) })}
-                className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-bold text-slate-900 focus:border-amber-500 focus:bg-white focus:outline-none"
-              >
-                {[3, 4, 5, 6].map((d) => (
-                  <option key={d} value={d}>
-                    {d}x por semana
-                  </option>
-                ))}
-              </select>
             </div>
           </div>
 
           <div>
-            <label className="mb-1.5 block text-xs font-semibold text-slate-600">
-              Nível de Atividade Diária
+            <label className="mb-1.5 block text-xs font-semibold text-slate-600 dark:text-slate-300">
+              Nível de Atividade Diária (para GET)
             </label>
             <div className="space-y-2">
               {(Object.keys(ACTIVITY_META) as ActivityLevel[]).map((level) => {
@@ -263,15 +251,17 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                     onClick={() => onUpdateProfile({ activityLevel: level })}
                     className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left transition ${
                       active
-                        ? 'border-amber-400 bg-amber-50/70 text-slate-900'
-                        : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-100/70'
+                        ? 'border-emerald-500/45 bg-emerald-500/12 text-slate-900 dark:text-slate-50'
+                        : 'border-slate-200 bg-slate-50/50 text-slate-600 hover:bg-slate-100/70 dark:border-white/8 dark:bg-white/4 dark:text-slate-300 dark:hover:bg-white/8'
                     }`}
                   >
                     <div>
-                      <p className="text-xs font-bold text-slate-900">{info.label}</p>
-                      <p className="text-[11px] text-slate-500">{info.desc}</p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        {info.label}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400">{info.desc}</p>
                     </div>
-                    {active && <Check className="h-4 w-4 shrink-0 text-amber-600" />}
+                    {active && <Check className="h-4 w-4 shrink-0 text-emerald-500" />}
                   </button>
                 );
               })}
@@ -282,16 +272,16 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
         {/* Metabolic & Macro Blueprint */}
         <div className="space-y-5 lg:col-span-7">
           {/* Strategy Hero Card */}
-          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+          <div className="bevel-card rounded-3xl p-6">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <span className={`inline-block rounded-full border px-3 py-0.5 text-xs font-bold ${goalInfo.badgeClass}`}>
-                  {dietPlan.weeklyPaceLabel}
+                <span className="inline-block rounded-full border border-emerald-500/30 bg-emerald-500/12 px-3 py-0.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                  {goalInfo.shortLabel} · {dietPlan.weeklyPaceLabel}
                 </span>
-                <h2 className="mt-2 text-xl font-extrabold text-slate-900">
+                <h2 className="mt-2 text-xl font-extrabold text-slate-950 dark:text-slate-50">
                   {dietPlan.strategyTitle}
                 </h2>
-                <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                   {dietPlan.strategyDescription}
                 </p>
               </div>
@@ -299,73 +289,96 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
 
             {/* Energy Metrics Grid */}
             <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-2xl bg-slate-50 p-3.5">
-                <p className="text-[11px] font-semibold text-slate-500">TMB (Basal)</p>
-                <p className="mt-1 text-lg font-extrabold text-slate-900">{dietPlan.bmr}</p>
+              <div className="bevel-card-elevated rounded-2xl p-3.5">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  TMB (Basal)
+                </p>
+                <p className="metric-num mt-1 text-lg font-extrabold text-slate-900 dark:text-slate-50">
+                  {dietPlan.bmr}
+                </p>
                 <p className="text-[11px] text-slate-400">kcal/dia</p>
               </div>
-              <div className="rounded-2xl bg-slate-50 p-3.5">
-                <p className="text-[11px] font-semibold text-slate-500">Gasto Total (GET)</p>
-                <p className="mt-1 text-lg font-extrabold text-slate-900">{dietPlan.tdee}</p>
+              <div className="bevel-card-elevated rounded-2xl p-3.5">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Gasto Total (GET)
+                </p>
+                <p className="metric-num mt-1 text-lg font-extrabold text-slate-900 dark:text-slate-50">
+                  {dietPlan.tdee}
+                </p>
                 <p className="text-[11px] text-slate-400">kcal/dia</p>
               </div>
-              <div className="rounded-2xl bg-slate-900 p-3.5 text-white">
-                <p className="text-[11px] font-semibold text-emerald-400">Meta Média Diária</p>
-                <p className="mt-1 text-lg font-extrabold">{dietPlan.targetCalories}</p>
-                <p className="text-[11px] text-slate-400">
-                  {dietPlan.calorieDelta >= 0 ? `+${dietPlan.calorieDelta}` : dietPlan.calorieDelta} kcal vs GET
+              <div className="rounded-2xl border border-emerald-500/35 bg-emerald-500/15 p-3.5">
+                <p className="text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                  Meta Diária
+                </p>
+                <p className="metric-num mt-1 text-lg font-extrabold text-slate-950 dark:text-white">
+                  {dietPlan.targetCalories}
+                </p>
+                <p className="metric-num text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                  {dietPlan.calorieDelta >= 0 ? `+${dietPlan.calorieDelta}` : dietPlan.calorieDelta}{' '}
+                  kcal vs GET
                 </p>
               </div>
-              <div className="rounded-2xl bg-sky-50 p-3.5">
-                <p className="flex items-center gap-1 text-[11px] font-semibold text-sky-700">
+              <div className="rounded-2xl border border-sky-500/25 bg-sky-500/10 p-3.5">
+                <p className="flex items-center gap-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
                   <Droplets className="h-3.5 w-3.5" /> Água & Fibras
                 </p>
-                <p className="mt-1 text-lg font-extrabold text-slate-900">
+                <p className="metric-num mt-1 text-lg font-extrabold text-slate-900 dark:text-slate-50">
                   {dietPlan.waterLiters}L
                 </p>
-                <p className="text-[11px] text-sky-700/80">{dietPlan.fiberG}g fibras/dia</p>
+                <p className="metric-num text-[11px] text-sky-700/80 dark:text-sky-300/80">
+                  {dietPlan.fiberG}g fibras/dia
+                </p>
               </div>
             </div>
 
-            {/* Cycling Strip (Connecting Diet to Workout Days) */}
+            {/* Quality Benchmarks for Nutrition Score */}
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div className="flex items-center justify-between rounded-2xl border border-emerald-200 bg-emerald-50/60 px-4 py-3">
+              <div className="bevel-card-elevated flex items-center justify-between rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2.5">
-                  <Flame className="h-5 w-5 text-emerald-600" />
+                  <Leaf className="h-5 w-5 text-emerald-500" />
                   <div>
-                    <p className="text-xs font-bold text-slate-900">Dias de Treino</p>
-                    <p className="text-[11px] text-slate-600">Mais energia ao redor do treino</p>
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Qualidade TACO / NOVA
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Meta para nota máxima no Score
+                    </p>
                   </div>
                 </div>
-                <span className="text-base font-extrabold text-emerald-800">
-                  {dietPlan.trainingDayCalories} kcal
+                <span className="metric-num text-sm font-extrabold text-emerald-600 dark:text-emerald-400">
+                  ≥ 80% natural
                 </span>
               </div>
 
-              <div className="flex items-center justify-between rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3">
+              <div className="bevel-card-elevated flex items-center justify-between rounded-2xl px-4 py-3">
                 <div className="flex items-center gap-2.5">
-                  <Activity className="h-5 w-5 text-slate-500" />
+                  <ShieldCheck className="h-5 w-5 text-sky-500" />
                   <div>
-                    <p className="text-xs font-bold text-slate-900">Dias de Descanso</p>
-                    <p className="text-[11px] text-slate-500">Carbo reduzido, proteína mantida</p>
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      Limites OMS
+                    </p>
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                      Sódio & açúcares livres
+                    </p>
                   </div>
                 </div>
-                <span className="text-base font-extrabold text-slate-800">
-                  {dietPlan.restDayCalories} kcal
+                <span className="metric-num text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  &lt;2g Na · &lt;{maxSugarG}g aç.
                 </span>
               </div>
             </div>
 
             {/* Macro Distribution Visual Bar */}
             <div className="mt-6">
-              <div className="flex items-center justify-between text-xs font-bold text-slate-700">
+              <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-200">
                 <span>Distribuição Diária de Macronutrientes</span>
-                <span className="text-slate-400">
+                <span className="metric-num text-slate-500 dark:text-slate-400">
                   P {dietPlan.macroSplitPct.protein}% · C {dietPlan.macroSplitPct.carbs}% · G{' '}
                   {dietPlan.macroSplitPct.fat}%
                 </span>
               </div>
-              <div className="mt-2 flex h-3.5 w-full overflow-hidden rounded-full bg-slate-100">
+              <div className="mt-2 flex h-3 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
                 <div
                   className="bg-emerald-500 transition-all duration-500"
                   style={{ width: `${dietPlan.macroSplitPct.protein}%` }}
@@ -375,52 +388,65 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
                   style={{ width: `${dietPlan.macroSplitPct.carbs}%` }}
                 />
                 <div
-                  className="bg-violet-500 transition-all duration-500"
+                  className="bg-sky-500 transition-all duration-500"
                   style={{ width: `${dietPlan.macroSplitPct.fat}%` }}
                 />
               </div>
 
               <div className="mt-4 grid grid-cols-3 gap-3">
-                <div className="rounded-2xl border border-emerald-100 bg-emerald-50/50 p-3.5">
-                  <p className="text-xs font-bold text-emerald-800">Proteínas</p>
-                  <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                <div className="rounded-2xl border border-emerald-500/20 bg-emerald-500/10 p-3.5">
+                  <p className="text-xs font-bold text-emerald-700 dark:text-emerald-300">
+                    Proteínas
+                  </p>
+                  <p className="metric-num mt-1 text-2xl font-extrabold text-slate-950 dark:text-white">
                     {dietPlan.proteinG}g
                   </p>
-                  <p className="text-[11px] text-emerald-700">{dietPlan.proteinPerKg} g/kg corporal</p>
+                  <p className="metric-num text-[11px] text-emerald-700/80 dark:text-emerald-300/80">
+                    {dietPlan.proteinPerKg} g/kg corporal
+                  </p>
                 </div>
-                <div className="rounded-2xl border border-amber-100 bg-amber-50/50 p-3.5">
-                  <p className="text-xs font-bold text-amber-800">Carboidratos</p>
-                  <p className="mt-1 text-2xl font-extrabold text-slate-900">
+                <div className="rounded-2xl border border-amber-500/20 bg-amber-500/10 p-3.5">
+                  <p className="text-xs font-bold text-amber-700 dark:text-amber-300">
+                    Carboidratos
+                  </p>
+                  <p className="metric-num mt-1 text-2xl font-extrabold text-slate-950 dark:text-white">
                     {dietPlan.carbsG}g
                   </p>
-                  <p className="text-[11px] text-amber-700">Combustível do treino</p>
+                  <p className="text-[11px] text-amber-700/80 dark:text-amber-300/80">
+                    Energia do dia
+                  </p>
                 </div>
-                <div className="rounded-2xl border border-violet-100 bg-violet-50/50 p-3.5">
-                  <p className="text-xs font-bold text-violet-800">Gorduras Boas</p>
-                  <p className="mt-1 text-2xl font-extrabold text-slate-900">{dietPlan.fatG}g</p>
-                  <p className="text-[11px] text-violet-700">Saúde hormonal</p>
+                <div className="rounded-2xl border border-sky-500/20 bg-sky-500/10 p-3.5">
+                  <p className="text-xs font-bold text-sky-700 dark:text-sky-300">Gorduras Boas</p>
+                  <p className="metric-num mt-1 text-2xl font-extrabold text-slate-950 dark:text-white">
+                    {dietPlan.fatG}g
+                  </p>
+                  <p className="text-[11px] text-sky-700/80 dark:text-sky-300/80">
+                    Saúde hormonal
+                  </p>
                 </div>
               </div>
             </div>
           </div>
 
           {/* Suggested Meal Blueprint */}
-          <div className="rounded-3xl border border-slate-200/80 bg-white p-6 shadow-sm">
+          <div className="bevel-card rounded-3xl p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900">
+                <h3 className="flex items-center gap-2 text-base font-bold text-slate-900 dark:text-slate-100">
                   <Wheat className="h-4 w-4 text-amber-500" />
                   Modelo de Distribuição de Refeições
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-slate-500 dark:text-slate-400">
                   Use como guia e escaneie seus pratos reais para acompanhar automaticamente.
                 </p>
               </div>
               <button
+                type="button"
                 onClick={onNavigateToScanner}
-                className="text-xs font-bold text-emerald-700 hover:underline"
+                className="text-xs font-bold text-emerald-600 hover:underline dark:text-emerald-400"
               >
-                Escanear um prato →
+                Abrir Nutrição →
               </button>
             </div>
 
@@ -428,34 +454,36 @@ export const DietCalculatorView: React.FC<DietCalculatorViewProps> = ({
               {dietPlan.meals.map((meal) => (
                 <div
                   key={meal.id}
-                  className="flex flex-col justify-between rounded-2xl border border-slate-200/80 bg-slate-50/60 p-4"
+                  className="bevel-card-elevated flex flex-col justify-between rounded-2xl p-4"
                 >
                   <div>
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-sm font-bold text-slate-900">{meal.label}</span>
-                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+                      <span className="text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {meal.label}
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400">
                         <Clock className="h-3 w-3" />
                         {meal.timeHint}
                       </span>
                     </div>
-                    <p className="mt-1 text-xs font-extrabold text-amber-700">
+                    <p className="metric-num mt-1 text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
                       ~{meal.calories} kcal{' '}
-                      <span className="font-medium text-slate-500">
+                      <span className="font-medium text-slate-500 dark:text-slate-400">
                         (P {meal.proteinG}g · C {meal.carbsG}g · G {meal.fatG}g)
                       </span>
                     </p>
-                    <ul className="mt-2.5 space-y-1 text-xs text-slate-600">
+                    <ul className="mt-2.5 space-y-1 text-xs text-slate-600 dark:text-slate-300">
                       {meal.exampleFoods.map((food) => (
                         <li key={food} className="flex items-start gap-1.5">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-amber-400" />
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-emerald-500" />
                           <span>{food}</span>
                         </li>
                       ))}
                     </ul>
                   </div>
 
-                  <p className="mt-3 flex items-start gap-1.5 border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-500">
-                    <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                  <p className="mt-3 flex items-start gap-1.5 border-t border-slate-200/70 pt-2.5 text-[11px] text-slate-500 dark:border-white/8 dark:text-slate-400">
+                    <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-500" />
                     <span>{meal.synergyNote}</span>
                   </p>
                 </div>

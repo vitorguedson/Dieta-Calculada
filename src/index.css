@@ -1,13 +1,76 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bevel-bg: #F4F5F7;
+  --bevel-card: #FFFFFF;
+  --bevel-card-elevated: #F8FAFC;
+  --bevel-border: rgba(15, 23, 42, 0.08);
+  --bevel-glass: rgba(255, 255, 255, 0.84);
+  --bevel-text: #0F172A;
+  --bevel-muted: #64748B;
+  --bevel-track: rgba(15, 23, 42, 0.08);
+}
+
+.dark {
+  --bevel-bg: #0B0D10;
+  --bevel-card: #14171F;
+  --bevel-card-elevated: #1B202B;
+  --bevel-border: rgba(255, 255, 255, 0.08);
+  --bevel-glass: rgba(11, 13, 16, 0.80);
+  --bevel-text: #F8FAFC;
+  --bevel-muted: #94A3B8;
+  --bevel-track: rgba(255, 255, 255, 0.09);
+}
+
 @layer base {
+  html {
+    color-scheme: light;
+    background-color: var(--bevel-bg);
+  }
+
+  html.dark {
+    color-scheme: dark;
+  }
+
   body {
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    background-color: var(--bevel-bg);
+    color: var(--bevel-text);
+    transition: background-color 200ms ease, color 200ms ease;
   }
 
   h1, h2, h3, h4 {
     font-family: 'Plus Jakarta Sans', 'Inter', sans-serif;
   }
+}
+
+.bevel-card {
+  background-color: var(--bevel-card);
+  border: 1px solid var(--bevel-border);
+  box-shadow: 0 2px 14px rgba(2, 6, 23, 0.04);
+}
+
+.dark .bevel-card {
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.04);
+}
+
+.bevel-card-elevated {
+  background-color: var(--bevel-card-elevated);
+  border: 1px solid var(--bevel-border);
+}
+
+.bevel-glass {
+  background-color: var(--bevel-glass);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  border-color: var(--bevel-border);
+}
+
+.metric-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1;
 }
 
 @keyframes scanline {
@@ -40,10 +103,14 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cbd5e1;
+  background: rgba(148, 163, 184, 0.45);
   border-radius: 9999px;
 }
 
+.dark ::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.25);
+}
+
 ::-webkit-scrollbar-thumb:hover {
-  background: #94a3b8;
+  background: rgba(148, 163, 184, 0.7);
 }

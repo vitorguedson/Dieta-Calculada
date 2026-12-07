@@ -36,14 +36,25 @@ export interface AiProviderConfig {
   localModel: string;
 }
 
+export type ThemeMode = 'dark' | 'light';
+
+export type HabitId =
+  | 'good_sleep'
+  | 'no_ultraprocessed'
+  | 'supplement'
+  | 'mindful_caffeine';
+
+export type DailyHabitsLog = Partial<Record<HabitId, boolean>>;
+export type HabitsMap = Record<string, DailyHabitsLog>;
+
 export type HomeWidgetId =
+  | 'ai_briefing'
   | 'calories_macros'
-  | 'smart_budget'
   | 'diary'
+  | 'habits'
+  | 'smart_budget'
   | 'favorites'
-  | 'weight_meta'
-  | 'hydration'
-  | 'training_rec';
+  | 'weight_meta';
 
 export interface HomeWidgetConfig {
   id: HomeWidgetId;
@@ -226,8 +237,10 @@ export interface AppBackupPayload {
   workoutLoads?: WorkoutLoadsMap;
   completedWorkouts?: string[];
   waterMap: Record<string, number>;
-  isTrainingDay: boolean;
+  habitsMap?: HabitsMap;
+  theme?: ThemeMode;
+  isTrainingDay?: boolean;
   homeLayout?: HomeWidgetConfig[];
 }
 
-export type ActiveTab = 'overview' | 'scanner' | 'diet' | 'training' | 'progress';
+export type ActiveTab = 'overview' | 'scanner' | 'diet' | 'progress';

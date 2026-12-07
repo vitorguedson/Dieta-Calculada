@@ -1,14 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import {
   Camera,
-  Dumbbell,
   Droplets,
   Plus,
   Minus,
   Trash2,
   ArrowRight,
   Utensils,
-  Zap,
   ChevronDown,
   ChevronUp,
   Star,
@@ -23,18 +21,22 @@ import {
   Scale,
   Leaf,
   Flame,
-  Wheat,
+  Sparkles,
+  MessageSquare,
+  Check,
+  TrendingUp,
 } from 'lucide-react';
 import {
   ActiveTab,
+  DailyHabitsLog,
   DietPlan,
   FavoriteMeal,
   GoalType,
+  HabitId,
   HomeWidgetConfig,
   HomeWidgetId,
   MealLog,
   MealType,
-  TrainingPlan,
   UserProfile,
 } from '../types';
 import { GOAL_META } from '../engine/nutritionEngine';
@@ -43,12 +45,13 @@ import {
   SmartFoodRecommendation,
 } from '../engine/dietRecommendationEngine';
 import { formatDateFriendly, shiftDateKey } from '../hooks/useAppState';
+import { ArcGauge, GaugeTone, TONE_STYLES } from './ArcGauge';
+import { DAILY_HABITS_CATALOG } from '../data/habitsCatalog';
 
 interface OverviewHubProps {
   profile: UserProfile;
   onUpdateGoal: (goal: GoalType) => void;
   dietPlan: DietPlan;
-  trainingPlan: TrainingPlan;
   dailyGuidance: DailyBudgetGuidance;
   todayKey: string;
   selectedDateKey: string;
@@ -60,10 +63,10 @@ interface OverviewHubProps {
   onFavoriteFromMeal: (meal: MealLog) => void;
   onQuickLogRecommendation: (rec: SmartFoodRecommendation) => void;
   activeDailyCalorieTarget: number;
-  isTrainingDay: boolean;
-  onToggleTrainingDay: (val: boolean) => void;
   waterCupsToday: number;
   onUpdateWater: (delta: number) => void;
+  todayHabits: DailyHabitsLog;
+  onToggleHabit: (habitId: HabitId) => void;
   onRemoveMeal: (id: string) => void;
   homeLayout: HomeWidgetConfig[];
   onToggleHomeWidget: (id: HomeWidgetId) => void;
@@ -72,16 +75,25 @@ interface OverviewHubProps {
   onNavigate: (tab: ActiveTab) => void;
   onOpenScannerForMealType: (mealType: MealType) => void;
   onOpenQuickAdd: () => void;
+  onOpenAssistant: (initialPrompt?: string) => void;
 }
 
 const WIDGET_META: Record<HomeWidgetId, { label: string; desc: string }> = {
+  ai_briefing: {
+    label: 'Briefing Inteligente (IA na Tela)',
+    desc: 'Resumo proativo do dia com sugestão prática e acesso ao chat',
+  },
   calories_macros: {
-    label: 'Calorias & 3 Anéis de Macros (Cal AI)',
-    desc: 'Saldo principal de calorias restantes + anéis de Proteína, Carbo e Gordura',
+    label: 'Nutrition Score & Medidores em Arco',
+    desc: 'Nota de qualidade (0–100), saldo calórico e 3 arcos semânticos de macros',
   },
   diary: {
     label: 'Registrado Hoje (Feed de Refeições)',
-    desc: 'Lista visual minimalista das refeições do dia e atalhos por horário',
+    desc: 'Refeições registradas no dia com indicadores de qualidade NOVA/TACO',
+  },
+  habits: {
+    label: 'Hábitos & Hidratação',
+    desc: 'Água do dia + check-in de 1 toque (sono, suplemento, cafeína, NOVA 4)',
   },
   smart_budget: {
     label: 'Guia Inteligente: Comer vs. Evitar',
@@ -91,87 +103,43 @@ const WIDGET_META: Record<HomeWidgetId, { label: string; desc: string }> = {
     label: 'Repetir Favoritos (1 toque)',
     desc: 'Atalho rápido para pratos salvos',
   },
-  hydration: {
-    label: 'Água do Dia',
-    desc: 'Contador minimalista de hidratação',
-  },
   weight_meta: {
     label: 'Peso & Meta',
-    desc: 'Resumo de peso corporal e tendência',
-  },
-  training_rec: {
-    label: 'Treino Recomendado',
-    desc: 'Estilo de treino alinhado à sua dieta',
+    desc: 'Resumo de peso corporal e meta calórica',
   },
 };
 
 const MEAL_TYPE_BADGES: Record<MealType, string> = {
   breakfast: 'Café',
   lunch: 'Almoço',
-  post_workout: 'Pós-Treino',
+  post_workout: 'Pré/Pós',
   snack: 'Lanche',
   dinner: 'Jantar',
 };
 
 const WEEKDAY_SHORT = ['D', 'S', 'T', 'Q', 'Q', 'S', 'S'];
 
-// Signature Cal AI Mini Macro Ring Component
-const MiniMacroRing: React.FC<{
-  valueLeft: number;
-  consumed: number;
-  target: number;
-  label: string;
-  strokeColor: string;
-  badgeBg: string;
-  icon: React.ReactNode;
-}> = ({ valueLeft, consumed, target, label, strokeColor, badgeBg, icon }) => {
-  const pct = Math.min(100, Math.round((consumed / Math.max(1, target)) * 100));
-  const r = 24;
-  const c = 2 * Math.PI * r;
-  const offset = c - (pct / 100) * c;
+function getMacroTone(consumed: number, target: number, isFat = false): GaugeTone {
+  if (consumed <= 0) return 'neutral';
+  const ratio = consumed / Math.max(1, target);
+  if (ratio > 1.15) return 'alert';
+  if (isFat && ratio > 1.05) return 'attention';
+  if (ratio >= 0.72) return 'optimal';
+  return 'attention';
+}
 
-  return (
-    <div className="flex flex-col justify-between rounded-[24px] border border-slate-200/70 bg-white p-3.5 shadow-[0_2px_10px_rgba(15,23,42,0.03)] sm:p-4">
-      <div>
-        <p className="text-lg font-extrabold tracking-tight text-slate-950 sm:text-xl">
-          {valueLeft}g
-        </p>
-        <p className="text-[11px] font-medium text-slate-400">{label} rest.</p>
-      </div>
-
-      <div className="mt-3 flex items-center justify-center">
-        <div className="relative flex h-14 w-14 items-center justify-center">
-          <svg className="h-full w-full -rotate-90" viewBox="0 0 60 60">
-            <circle cx="30" cy="30" r={r} fill="none" stroke="#f1f5f9" strokeWidth="5.5" />
-            <circle
-              cx="30"
-              cy="30"
-              r={r}
-              fill="none"
-              stroke={strokeColor}
-              strokeWidth="5.5"
-              strokeLinecap="round"
-              strokeDasharray={c}
-              strokeDashoffset={offset}
-              className="transition-all duration-700 ease-out"
-            />
-          </svg>
-          <div
-            className={`absolute flex h-7 w-7 items-center justify-center rounded-full ${badgeBg}`}
-          >
-            {icon}
-          </div>
-        </div>
-      </div>
-    </div>
-  );
-};
+function getCalorieTone(consumed: number, target: number): GaugeTone {
+  if (consumed <= 0) return 'neutral';
+  const ratio = consumed / Math.max(1, target);
+  if (ratio > 1.08) return 'alert';
+  if (ratio >= 0.75) return 'optimal';
+  return 'attention';
+}
 
 export const OverviewHub: React.FC<OverviewHubProps> = ({
   profile,
   onUpdateGoal,
   dietPlan,
-  trainingPlan,
   dailyGuidance,
   todayKey,
   selectedDateKey,
@@ -183,10 +151,10 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   onFavoriteFromMeal,
   onQuickLogRecommendation,
   activeDailyCalorieTarget,
-  isTrainingDay,
-  onToggleTrainingDay,
   waterCupsToday,
   onUpdateWater,
+  todayHabits,
+  onToggleHabit,
   onRemoveMeal,
   homeLayout,
   onToggleHomeWidget,
@@ -195,20 +163,32 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
   onNavigate,
   onOpenScannerForMealType,
   onOpenQuickAdd,
+  onOpenAssistant,
 }) => {
   const [isEditingLayout, setIsEditingLayout] = useState(false);
-  const [showMicros, setShowMicros] = useState(false);
+  const [showScoreBreakdown, setShowScoreBreakdown] = useState(false);
   const [budgetTab, setBudgetTab] = useState<'eat' | 'avoid'>('eat');
   const [showCategoryShortcuts, setShowCategoryShortcuts] = useState(false);
 
   const goalInfo = GOAL_META[profile.goal];
-  const kcalPct = Math.min(100, Math.round((todayTotals.calories / activeDailyCalorieTarget) * 100));
-  const remainingKcal = activeDailyCalorieTarget - todayTotals.calories;
+  const { nutritionScore, dailyBriefing } = dailyGuidance;
 
-  // Build 7-day strip centered/ending on today (6 days back -> today, or around selectedDateKey)
+  const kcalPct = Math.min(
+    100,
+    Math.round((todayTotals.calories / Math.max(1, activeDailyCalorieTarget)) * 100)
+  );
+  const remainingKcal = activeDailyCalorieTarget - todayTotals.calories;
+  const calorieTone = getCalorieTone(todayTotals.calories, activeDailyCalorieTarget);
+
   const weekDays = useMemo(() => {
     const anchor = selectedDateKey < shiftDateKey(todayKey, -6) ? selectedDateKey : todayKey;
-    const days: { dateKey: string; dayNum: string; weekLetter: string; isSelected: boolean; isToday: boolean }[] = [];
+    const days: {
+      dateKey: string;
+      dayNum: string;
+      weekLetter: string;
+      isSelected: boolean;
+      isToday: boolean;
+    }[] = [];
     for (let i = 6; i >= 0; i--) {
       const dk = shiftDateKey(anchor, -i);
       const [y, m, d] = dk.split('-').map(Number);
@@ -224,47 +204,121 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
     return days;
   }, [selectedDateKey, todayKey]);
 
-  const mainRadius = 46;
-  const mainCircumference = 2 * Math.PI * mainRadius;
-  const mainOffset = mainCircumference - (kcalPct / 100) * mainCircumference;
-
   const targetWaterCups = Math.max(6, Math.round((dietPlan.waterLiters * 1000) / 250));
   const waterLitersConsumed = ((waterCupsToday * 250) / 1000).toFixed(2);
+  const waterPct = Math.min(100, Math.round((waterCupsToday / targetWaterCups) * 100));
+
+  const proteinPct = Math.min(
+    100,
+    Math.round((todayTotals.proteinG / Math.max(1, dietPlan.proteinG)) * 100)
+  );
+  const carbsPct = Math.min(
+    100,
+    Math.round((todayTotals.carbsG / Math.max(1, dietPlan.carbsG)) * 100)
+  );
+  const fatPct = Math.min(
+    100,
+    Math.round((todayTotals.fatG / Math.max(1, dietPlan.fatG)) * 100)
+  );
 
   const proteinLeft = Math.max(0, Math.round(dietPlan.proteinG - todayTotals.proteinG));
   const carbsLeft = Math.max(0, Math.round(dietPlan.carbsG - todayTotals.carbsG));
   const fatLeft = Math.max(0, Math.round(dietPlan.fatG - todayTotals.fatG));
 
+  const completedHabitsCount = DAILY_HABITS_CATALOG.filter((h) => Boolean(todayHabits[h.id])).length;
+
   const renderWidget = (widgetId: HomeWidgetId) => {
     switch (widgetId) {
-      case 'calories_macros':
+      case 'ai_briefing': {
+        const briefingPalette = TONE_STYLES[dailyBriefing.tone];
+        return (
+          <section
+            key={widgetId}
+            className="bevel-card relative overflow-hidden rounded-[26px] p-4 sm:p-5"
+          >
+            {/* Subtle top semantic glow */}
+            <div
+              className="pointer-events-none absolute -top-12 -right-12 h-32 w-32 rounded-full opacity-20 blur-2xl"
+              style={{ backgroundColor: briefingPalette.stroke }}
+            />
+
+            <div className="relative flex items-start justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <span
+                  className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${briefingPalette.badgeBg} ${briefingPalette.badgeText}`}
+                >
+                  <Sparkles className="h-3 w-3" />
+                  {dailyBriefing.badge}
+                </span>
+                {dailyBriefing.projectedScore !== null && todayMeals.length > 0 && (
+                  <span className="metric-num inline-flex items-center gap-1 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-bold text-slate-600 dark:bg-white/6 dark:text-slate-300">
+                    <TrendingUp className="h-3 w-3 text-emerald-500" />
+                    Potencial {dailyBriefing.projectedScore}+
+                  </span>
+                )}
+              </div>
+
+              <span className={`mt-1.5 h-2 w-2 shrink-0 rounded-full ${briefingPalette.dot}`} />
+            </div>
+
+            <p className="relative mt-2.5 text-sm font-extrabold leading-snug text-slate-950 dark:text-slate-50 sm:text-[15px]">
+              {dailyBriefing.headline}
+            </p>
+            <p className="relative mt-1 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+              {dailyBriefing.recommendation}
+            </p>
+
+            <div className="relative mt-3.5 flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onOpenAssistant(dailyBriefing.suggestedPrompt)}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-slate-950 shadow-sm shadow-emerald-500/20 transition hover:bg-emerald-400 active:scale-[0.98]"
+              >
+                <MessageSquare className="h-3.5 w-3.5" />
+                Abrir conversa IA
+              </button>
+              <button
+                type="button"
+                onClick={() => onOpenAssistant()}
+                className="inline-flex items-center gap-1 rounded-xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-xs font-bold text-slate-700 transition hover:bg-slate-100 dark:border-white/10 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10"
+              >
+                Perguntar outra coisa
+                <ArrowRight className="h-3 w-3" />
+              </button>
+            </div>
+          </section>
+        );
+      }
+
+      case 'calories_macros': {
+        const scorePalette = TONE_STYLES[todayMeals.length > 0 ? nutritionScore.tone : 'neutral'];
+        const calPalette = TONE_STYLES[calorieTone];
+
         return (
           <section key={widgetId} className="space-y-3">
-            {/* Subtle Goal + Day Type Strip */}
-            <div className="flex items-center justify-between px-1">
+            {/* Subtle Goal + Modular Layout Strip */}
+            <div className="flex items-center justify-between gap-2 px-1">
               <div className="flex items-center gap-2">
                 <select
                   value={profile.goal}
                   onChange={(e) => onUpdateGoal(e.target.value as GoalType)}
                   aria-label="Objetivo ativo"
-                  className="cursor-pointer rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-bold text-slate-800 shadow-2xs focus:outline-none"
+                  className="bevel-card cursor-pointer rounded-full px-3 py-1.5 text-xs font-bold text-slate-800 focus:outline-none dark:text-slate-200"
                 >
                   {(Object.keys(GOAL_META) as GoalType[]).map((g) => (
-                    <option key={g} value={g}>
+                    <option
+                      key={g}
+                      value={g}
+                      className="bg-white text-slate-900 dark:bg-[#14171F] dark:text-slate-100"
+                    >
                       {GOAL_META[g].shortLabel}
                     </option>
                   ))}
                 </select>
 
-                <button
-                  type="button"
-                  onClick={() => onToggleTrainingDay(!isTrainingDay)}
-                  className="rounded-full border border-slate-200 bg-white px-3 py-1 text-[11px] font-semibold text-slate-600 shadow-2xs transition hover:bg-slate-50"
-                >
-                  {isTrainingDay
-                    ? `Dia de Treino · ${dietPlan.trainingDayCalories} kcal`
-                    : `Descanso · ${dietPlan.restDayCalories} kcal`}
-                </button>
+                <span className="metric-num rounded-full border border-slate-200/70 bg-white/70 px-2.5 py-1 text-[11px] font-semibold text-slate-600 dark:border-white/8 dark:bg-white/5 dark:text-slate-300">
+                  Meta {activeDailyCalorieTarget} kcal
+                </span>
               </div>
 
               <button
@@ -272,8 +326,8 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                 onClick={() => setIsEditingLayout((v) => !v)}
                 className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-bold transition ${
                   isEditingLayout
-                    ? 'bg-slate-950 text-white'
-                    : 'text-slate-400 hover:bg-slate-200/60 hover:text-slate-700'
+                    ? 'bg-emerald-500 text-slate-950'
+                    : 'text-slate-500 hover:bg-slate-200/70 hover:text-slate-800 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-slate-200'
                 }`}
               >
                 <LayoutGrid className="h-3 w-3" />
@@ -281,114 +335,349 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               </button>
             </div>
 
-            {/* Signature Cal AI Hero Card: Giant Calories Left + Black Ring */}
-            <div className="flex items-center justify-between rounded-[28px] border border-slate-200/70 bg-white px-6 py-6 shadow-[0_4px_20px_rgba(15,23,42,0.04)] sm:px-8">
-              <div>
-                <p
-                  className={`text-4xl font-extrabold tracking-tight sm:text-5xl ${
-                    remainingKcal < -150 ? 'text-rose-600' : 'text-slate-950'
-                  }`}
-                >
-                  {Math.abs(remainingKcal)}
-                </p>
-                <p className="mt-1 text-xs font-semibold text-slate-400 sm:text-sm">
-                  {remainingKcal >= 0 ? 'Calorias restantes' : 'Calorias acima da meta'}
-                </p>
-                <p className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-600">
-                  Consumido: <strong className="text-slate-900">{todayTotals.calories}</strong> /{' '}
-                  {activeDailyCalorieTarget} kcal
-                </p>
+            {/* Bevel Dual Hero Gauges: Nutrition Score (0-100) + Calorie Balance */}
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {/* Nutrition Score Gauge Card */}
+              <div className="bevel-card flex flex-col justify-between rounded-[28px] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Nutrition Score
+                    </p>
+                    <span
+                      className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${scorePalette.badgeBg} ${scorePalette.badgeText}`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${scorePalette.dot}`} />
+                      {nutritionScore.statusLabel}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowScoreBreakdown((v) => !v)}
+                    className="rounded-lg px-2 py-1 text-[11px] font-bold text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/8 dark:hover:text-slate-100"
+                  >
+                    {showScoreBreakdown ? 'Ocultar' : 'Detalhes'}
+                  </button>
+                </div>
+
+                <div className="my-2 flex items-center justify-center">
+                  <ArcGauge
+                    percent={todayMeals.length > 0 ? nutritionScore.score : 0}
+                    tone={todayMeals.length > 0 ? nutritionScore.tone : 'neutral'}
+                    size="lg"
+                    valueLabel={todayMeals.length > 0 ? String(nutritionScore.score) : '--'}
+                    subLabel={
+                      todayMeals.length === 0
+                        ? 'de 100 pts'
+                        : nutritionScore.isUnlocked
+                          ? 'de 100 pts'
+                          : `prévia · ${nutritionScore.unlockProgressPct}%`
+                    }
+                    muted={todayMeals.length === 0}
+                  />
+                </div>
+
+                {/* Contributor Chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {nutritionScore.contributors.slice(0, 3).map((c) => (
+                    <span
+                      key={c.id}
+                      className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold ${
+                        c.impact === 'positive'
+                          ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                          : c.impact === 'negative'
+                            ? 'bg-rose-500/12 text-rose-700 dark:text-rose-300'
+                            : 'bg-slate-100 text-slate-600 dark:bg-white/8 dark:text-slate-300'
+                      }`}
+                    >
+                      <span>{c.impact === 'positive' ? '+' : c.impact === 'negative' ? '−' : '•'}</span>
+                      {c.label}
+                    </span>
+                  ))}
+                </div>
               </div>
 
-              <div className="relative flex h-28 w-28 shrink-0 items-center justify-center sm:h-32 sm:w-32">
-                <svg className="h-full w-full -rotate-90" viewBox="0 0 112 112">
-                  <circle cx="56" cy="56" r={mainRadius} fill="none" stroke="#f1f5f9" strokeWidth="9" />
-                  <circle
-                    cx="56"
-                    cy="56"
-                    r={mainRadius}
-                    fill="none"
-                    stroke={remainingKcal < -150 ? '#e11d48' : '#0f172a'}
-                    strokeWidth="9"
-                    strokeLinecap="round"
-                    strokeDasharray={mainCircumference}
-                    strokeDashoffset={mainOffset}
-                    className="transition-all duration-700 ease-out"
+              {/* Calorie Balance Gauge Card */}
+              <div className="bevel-card flex flex-col justify-between rounded-[28px] p-5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      Energia do Dia
+                    </p>
+                    <span
+                      className={`mt-1 inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold ${calPalette.badgeBg} ${calPalette.badgeText}`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${calPalette.dot}`} />
+                      {remainingKcal >= 0 ? 'Dentro da meta' : 'Acima da meta'}
+                    </span>
+                  </div>
+                  <span className="metric-num text-xs font-extrabold text-slate-600 dark:text-slate-300">
+                    {kcalPct}%
+                  </span>
+                </div>
+
+                <div className="my-2 flex items-center justify-center">
+                  <ArcGauge
+                    percent={kcalPct}
+                    tone={calorieTone}
+                    size="lg"
+                    valueLabel={String(Math.abs(remainingKcal))}
+                    subLabel={remainingKcal >= 0 ? 'kcal restantes' : 'kcal excedidas'}
+                    muted={todayTotals.calories === 0}
                   />
-                </svg>
-                <div className="absolute flex h-11 w-11 items-center justify-center rounded-full bg-slate-100 text-slate-900">
-                  <Flame className="h-5 w-5 fill-slate-900" />
+                </div>
+
+                <div className="flex items-center justify-between rounded-2xl bg-slate-100/80 px-3.5 py-2 text-[11px] dark:bg-white/5">
+                  <span className="font-semibold text-slate-500 dark:text-slate-400">Consumido</span>
+                  <span className="metric-num font-extrabold text-slate-900 dark:text-slate-100">
+                    {todayTotals.calories}{' '}
+                    <span className="font-semibold text-slate-400">
+                      / {activeDailyCalorieTarget} kcal
+                    </span>
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Signature Cal AI 3 Mini Macro Rings */}
-            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
-              <MiniMacroRing
-                valueLeft={proteinLeft}
-                consumed={todayTotals.proteinG}
-                target={dietPlan.proteinG}
-                label="Proteína"
-                strokeColor="#ef4444"
-                badgeBg="bg-rose-50 text-rose-500"
-                icon={<Flame className="h-3.5 w-3.5" />}
-              />
-              <MiniMacroRing
-                valueLeft={carbsLeft}
-                consumed={todayTotals.carbsG}
-                target={dietPlan.carbsG}
-                label="Carboidratos"
-                strokeColor="#f59e0b"
-                badgeBg="bg-amber-50 text-amber-600"
-                icon={<Wheat className="h-3.5 w-3.5" />}
-              />
-              <MiniMacroRing
-                valueLeft={fatLeft}
-                consumed={todayTotals.fatG}
-                target={dietPlan.fatG}
-                label="Gorduras"
-                strokeColor="#3b82f6"
-                badgeBg="bg-sky-50 text-sky-600"
-                icon={<Droplets className="h-3.5 w-3.5" />}
-              />
-            </div>
+            {/* Expandable Nutrition Score Breakdown + WHO/TACO Micros */}
+            {showScoreBreakdown && (
+              <div className="bevel-card space-y-3 rounded-[24px] p-4">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100">
+                    <Leaf className="h-3.5 w-3.5 text-emerald-500" />
+                    Composição do Nutrition Score (0–100)
+                  </span>
+                  <span className="metric-num text-[11px] font-bold text-emerald-600 dark:text-emerald-400">
+                    {dailyGuidance.inNaturaPct}% in natura
+                  </span>
+                </div>
 
-            {/* Optional Subtle Health / Micronutrients Pill */}
-            <div className="rounded-2xl border border-slate-200/60 bg-white px-4 py-2.5">
-              <button
-                type="button"
-                onClick={() => setShowMicros((v) => !v)}
-                className="flex w-full items-center justify-between text-xs font-semibold text-slate-500 hover:text-slate-800"
-              >
-                <span className="inline-flex items-center gap-1.5">
-                  <Leaf className="h-3.5 w-3.5 text-emerald-600" />
-                  Saúde OMS & TACO · {dailyGuidance.inNaturaPct}% in natura
-                </span>
-                {showMicros ? <ChevronUp className="h-4 w-4" /> : <ChevronDown className="h-4 w-4" />}
-              </button>
+                <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+                  {[
+                    {
+                      label: 'Precisão Calórica',
+                      val: nutritionScore.breakdown.caloriePrecision,
+                    },
+                    {
+                      label: 'Ritmo Proteico',
+                      val: nutritionScore.breakdown.proteinScore,
+                    },
+                    {
+                      label: 'Qualidade TACO',
+                      val: nutritionScore.breakdown.foodQuality,
+                    },
+                    {
+                      label: 'Fibras & OMS',
+                      val: nutritionScore.breakdown.micronutrientBalance,
+                    },
+                  ].map((item) => {
+                    const pct = Math.round((item.val / 25) * 100);
+                    const barColor =
+                      pct >= 76
+                        ? 'bg-emerald-500'
+                        : pct >= 52
+                          ? 'bg-amber-500'
+                          : 'bg-rose-500';
+                    return (
+                      <div
+                        key={item.label}
+                        className="bevel-card-elevated rounded-2xl p-2.5"
+                      >
+                        <div className="flex items-center justify-between text-[10px]">
+                          <span className="font-semibold text-slate-500 dark:text-slate-400">
+                            {item.label}
+                          </span>
+                          <span className="metric-num font-extrabold text-slate-900 dark:text-slate-100">
+                            {item.val}/25
+                          </span>
+                        </div>
+                        <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-white/10">
+                          <div
+                            className={`h-full rounded-full ${barColor} transition-all duration-500`}
+                            style={{ width: `${pct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
 
-              {showMicros && (
-                <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-center">
-                  <div className="rounded-xl bg-slate-50 p-2">
-                    <p className="text-[10px] font-semibold text-slate-400">Fibras</p>
-                    <p className="text-xs font-extrabold text-slate-900">
+                <div className="grid grid-cols-3 gap-2 border-t border-slate-200/70 pt-3 text-center dark:border-white/8">
+                  <div className="bevel-card-elevated rounded-xl p-2">
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      Fibras
+                    </p>
+                    <p className="metric-num text-xs font-extrabold text-slate-900 dark:text-slate-100">
                       {dailyGuidance.consumedFiberG}/{dailyGuidance.targetFiberG}g
                     </p>
                   </div>
-                  <div className="rounded-xl bg-slate-50 p-2">
-                    <p className="text-[10px] font-semibold text-slate-400">Sódio</p>
-                    <p className="text-xs font-extrabold text-slate-900">
+                  <div className="bevel-card-elevated rounded-xl p-2">
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      Sódio (OMS)
+                    </p>
+                    <p
+                      className={`metric-num text-xs font-extrabold ${
+                        dailyGuidance.consumedSodiumMg > 2000
+                          ? 'text-rose-500'
+                          : 'text-slate-900 dark:text-slate-100'
+                      }`}
+                    >
                       {dailyGuidance.consumedSodiumMg}/2000mg
                     </p>
                   </div>
-                  <div className="rounded-xl bg-slate-50 p-2">
-                    <p className="text-[10px] font-semibold text-slate-400">Açúcar</p>
-                    <p className="text-xs font-extrabold text-slate-900">
+                  <div className="bevel-card-elevated rounded-xl p-2">
+                    <p className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                      Açúcar (OMS)
+                    </p>
+                    <p
+                      className={`metric-num text-xs font-extrabold ${
+                        dailyGuidance.consumedSugarG > dailyGuidance.maxSugarG
+                          ? 'text-rose-500'
+                          : 'text-slate-900 dark:text-slate-100'
+                      }`}
+                    >
                       {dailyGuidance.consumedSugarG}/{dailyGuidance.maxSugarG}g
                     </p>
                   </div>
                 </div>
-              )}
+              </div>
+            )}
+
+            {/* 3 Semantic Macro ArcGauges */}
+            <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+              {[
+                {
+                  label: 'Proteína',
+                  consumed: Math.round(todayTotals.proteinG),
+                  target: dietPlan.proteinG,
+                  left: proteinLeft,
+                  pct: proteinPct,
+                  tone: getMacroTone(todayTotals.proteinG, dietPlan.proteinG),
+                },
+                {
+                  label: 'Carbos',
+                  consumed: Math.round(todayTotals.carbsG),
+                  target: dietPlan.carbsG,
+                  left: carbsLeft,
+                  pct: carbsPct,
+                  tone: getMacroTone(todayTotals.carbsG, dietPlan.carbsG),
+                },
+                {
+                  label: 'Gorduras',
+                  consumed: Math.round(todayTotals.fatG),
+                  target: dietPlan.fatG,
+                  left: fatLeft,
+                  pct: fatPct,
+                  tone: getMacroTone(todayTotals.fatG, dietPlan.fatG, true),
+                },
+              ].map((m) => (
+                <div
+                  key={m.label}
+                  className="bevel-card flex flex-col items-center justify-between rounded-[24px] px-2.5 py-3.5 text-center sm:p-4"
+                >
+                  <p className="text-[11px] font-bold text-slate-500 dark:text-slate-400">
+                    {m.label}
+                  </p>
+                  <div className="mt-1">
+                    <ArcGauge
+                      percent={m.pct}
+                      tone={m.tone}
+                      size="sm"
+                      valueLabel={`${m.left}g`}
+                      subLabel="rest."
+                      showTicks={false}
+                      muted={m.consumed === 0}
+                    />
+                  </div>
+                  <p className="metric-num -mt-1 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                    {m.consumed}/{m.target}g
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      }
+
+      case 'habits':
+        return (
+          <section key={widgetId} className="bevel-card space-y-3.5 rounded-[26px] p-4 sm:p-5">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm font-extrabold text-slate-950 dark:text-slate-50">
+                  Hábitos & Hidratação
+                </h2>
+                <p className="metric-num text-[11px] text-slate-500 dark:text-slate-400">
+                  {completedHabitsCount}/{DAILY_HABITS_CATALOG.length} hábitos · {waterLitersConsumed}L /{' '}
+                  {dietPlan.waterLiters}L água
+                </p>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => onUpdateWater(-1)}
+                  className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:bg-slate-100 dark:border-white/10 dark:text-slate-300 dark:hover:bg-white/10"
+                  aria-label="Remover 1 copo de água"
+                >
+                  <Minus className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onUpdateWater(1)}
+                  className="inline-flex h-8 items-center gap-1 rounded-full bg-sky-500 px-3 text-xs font-extrabold text-slate-950 transition hover:bg-sky-400 active:scale-95"
+                  aria-label="Adicionar 1 copo de água"
+                >
+                  <Droplets className="h-3.5 w-3.5" />
+                  +250ml
+                </button>
+              </div>
+            </div>
+
+            {/* Water progress bar */}
+            <div className="space-y-1">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-slate-200/80 dark:bg-white/8">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-sky-500 to-emerald-400 transition-all duration-500"
+                  style={{ width: `${waterPct}%` }}
+                />
+              </div>
+              <div className="metric-num flex justify-between text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                <span>
+                  {waterCupsToday}/{targetWaterCups} copos
+                </span>
+                <span>{waterPct}%</span>
+              </div>
+            </div>
+
+            {/* 1-Tap Habit Journal Grid */}
+            <div className="grid grid-cols-2 gap-2">
+              {DAILY_HABITS_CATALOG.map((habit) => {
+                const done = Boolean(todayHabits[habit.id]);
+                return (
+                  <button
+                    key={habit.id}
+                    type="button"
+                    onClick={() => onToggleHabit(habit.id)}
+                    className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2.5 text-left transition active:scale-[0.98] ${
+                      done
+                        ? 'border-emerald-500/35 bg-emerald-500/12 text-emerald-800 dark:text-emerald-200'
+                        : 'border-slate-200/80 bg-slate-50/70 text-slate-700 hover:border-slate-300 dark:border-white/8 dark:bg-white/4 dark:text-slate-300 dark:hover:bg-white/8'
+                    }`}
+                  >
+                    <span className="truncate text-xs font-bold">{habit.shortLabel}</span>
+                    <span
+                      className={`flex h-5 w-5 shrink-0 items-center justify-center rounded-full border transition ${
+                        done
+                          ? 'border-emerald-500 bg-emerald-500 text-slate-950'
+                          : 'border-slate-300 dark:border-white/20'
+                      }`}
+                    >
+                      {done && <Check className="h-3 w-3 stroke-[3]" />}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </section>
         );
@@ -397,13 +686,13 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
         return (
           <section key={widgetId} className="space-y-3 pt-1">
             <div className="flex items-center justify-between px-1">
-              <h2 className="text-base font-extrabold tracking-tight text-slate-950">
+              <h2 className="text-base font-extrabold tracking-tight text-slate-950 dark:text-slate-50">
                 Registrado {formatDateFriendly(selectedDateKey).toLowerCase()}
               </h2>
               <button
                 type="button"
                 onClick={() => setShowCategoryShortcuts((v) => !v)}
-                className="text-xs font-bold text-slate-500 hover:text-slate-900"
+                className="text-xs font-bold text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
               >
                 {showCategoryShortcuts ? 'Ocultar horários' : '+ Por refeição'}
               </button>
@@ -416,7 +705,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                     key={mt}
                     type="button"
                     onClick={() => onOpenScannerForMealType(mt)}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-full border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 shadow-2xs hover:bg-slate-950 hover:text-white"
+                    className="bevel-card inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold text-slate-700 transition hover:border-emerald-500/40 hover:text-emerald-600 dark:text-slate-200 dark:hover:text-emerald-400"
                   >
                     <Plus className="h-3 w-3" />
                     {MEAL_TYPE_BADGES[mt]}
@@ -425,21 +714,20 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
               </div>
             )}
 
-            {/* Signature Cal AI Clean Meal Feed */}
             {todayMeals.length === 0 ? (
               <button
                 type="button"
                 onClick={onOpenQuickAdd}
-                className="flex w-full flex-col items-center justify-center rounded-[28px] border border-dashed border-slate-300 bg-white/80 px-6 py-9 text-center transition hover:border-slate-900 hover:bg-white"
+                className="flex w-full flex-col items-center justify-center rounded-[28px] border border-dashed border-slate-300 bg-white/70 px-6 py-9 text-center transition hover:border-emerald-500/50 hover:bg-white dark:border-white/15 dark:bg-[#14171F]/70 dark:hover:border-emerald-500/40 dark:hover:bg-[#14171F]"
               >
-                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-slate-950 text-white shadow-md">
+                <div className="flex h-12 w-12 items-center justify-center rounded-full bg-emerald-500 text-slate-950 shadow-lg shadow-emerald-500/20">
                   <Camera className="h-5 w-5" />
                 </div>
-                <p className="mt-3 text-sm font-extrabold text-slate-900">
-                  Você ainda não registrou nenhuma refeição
+                <p className="mt-3 text-sm font-extrabold text-slate-900 dark:text-slate-100">
+                  Nenhuma refeição registrada ainda
                 </p>
-                <p className="mt-1 text-xs text-slate-400">
-                  Toque aqui ou no botão <strong>+</strong> para tirar uma foto, abrir a galeria ou buscar na TACO
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  Toque aqui ou no botão <strong>+</strong> para registrar uma refeição ou hábito do dia
                 </p>
               </button>
             ) : (
@@ -450,10 +738,18 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                       f.title.toLowerCase() === meal.dishTitle.toLowerCase() &&
                       f.totalCalories === meal.totalCalories
                   );
+                  const hasUltraProcessed = meal.items.some((i) => i.novaGroup === 4);
+                  const alignmentTone =
+                    meal.goalAlignment === 'ideal'
+                      ? 'bg-emerald-500/12 text-emerald-700 dark:text-emerald-300'
+                      : meal.goalAlignment === 'atencao'
+                        ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
+                        : 'bg-rose-500/12 text-rose-700 dark:text-rose-300';
+
                   return (
                     <div
                       key={meal.id}
-                      className="flex items-center gap-3.5 rounded-[24px] border border-slate-200/70 bg-white p-3 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
+                      className="bevel-card flex items-center gap-3.5 rounded-[24px] p-3"
                     >
                       {meal.imageUrl ? (
                         <img
@@ -462,31 +758,42 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                           className="h-16 w-16 shrink-0 rounded-2xl object-cover"
                         />
                       ) : (
-                        <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl bg-slate-100 text-slate-600">
+                        <div className="bevel-card-elevated flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl text-slate-500 dark:text-slate-300">
                           <Utensils className="h-6 w-6" />
                         </div>
                       )}
 
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <p className="truncate text-sm font-extrabold text-slate-950">
+                          <p className="truncate text-sm font-extrabold text-slate-950 dark:text-slate-50">
                             {meal.dishTitle}
                           </p>
-                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500">
+                          <span className="shrink-0 rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-500 dark:bg-white/8 dark:text-slate-400">
                             {MEAL_TYPE_BADGES[meal.mealType]} · {meal.timestamp}
                           </span>
                         </div>
 
-                        <p className="mt-1 flex items-center gap-1 text-sm font-extrabold text-slate-950">
-                          <Flame className="h-3.5 w-3.5 fill-slate-950 text-slate-950" />
-                          {meal.totalCalories} kcal
-                        </p>
+                        <div className="mt-1 flex flex-wrap items-center gap-2">
+                          <p className="metric-num flex items-center gap-1 text-sm font-extrabold text-slate-950 dark:text-slate-50">
+                            <Flame className="h-3.5 w-3.5 text-emerald-500" />
+                            {meal.totalCalories} kcal
+                          </p>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${alignmentTone}`}>
+                            {hasUltraProcessed ? 'NOVA 4' : meal.goalAlignment === 'ideal' ? 'Alinhado' : meal.goalAlignment === 'atencao' ? 'Moderado' : 'Excesso'}
+                          </span>
+                        </div>
 
                         <div className="mt-1 flex items-center justify-between">
-                          <div className="flex items-center gap-2.5 text-[11px] font-semibold text-slate-500">
-                            <span className="text-rose-600">P {Math.round(meal.totalProteinG)}g</span>
-                            <span className="text-amber-600">C {Math.round(meal.totalCarbsG)}g</span>
-                            <span className="text-sky-600">G {Math.round(meal.totalFatG)}g</span>
+                          <div className="metric-num flex items-center gap-2.5 text-[11px] font-semibold">
+                            <span className="text-emerald-600 dark:text-emerald-400">
+                              P {Math.round(meal.totalProteinG)}g
+                            </span>
+                            <span className="text-amber-600 dark:text-amber-400">
+                              C {Math.round(meal.totalCarbsG)}g
+                            </span>
+                            <span className="text-sky-600 dark:text-sky-400">
+                              G {Math.round(meal.totalFatG)}g
+                            </span>
                           </div>
 
                           <div className="flex items-center gap-1">
@@ -496,7 +803,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                               className={`rounded-lg p-1 transition ${
                                 isFavorited
                                   ? 'text-amber-500'
-                                  : 'text-slate-300 hover:text-amber-500'
+                                  : 'text-slate-300 hover:text-amber-500 dark:text-slate-600 dark:hover:text-amber-400'
                               }`}
                               aria-label="Salvar nos favoritos"
                             >
@@ -505,7 +812,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                             <button
                               type="button"
                               onClick={() => onRemoveMeal(meal.id)}
-                              className="rounded-lg p-1 text-slate-300 transition hover:text-rose-600"
+                              className="rounded-lg p-1 text-slate-300 transition hover:text-rose-500 dark:text-slate-600 dark:hover:text-rose-400"
                               aria-label="Remover refeição"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
@@ -523,22 +830,25 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
 
       case 'smart_budget':
         return (
-          <section
-            key={widgetId}
-            className="rounded-[26px] border border-slate-200/70 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)] sm:p-5"
-          >
+          <section key={widgetId} className="bevel-card rounded-[26px] p-4 sm:p-5">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <h2 className="text-sm font-extrabold text-slate-950">Sugestões para o Saldo</h2>
-                <p className="text-[11px] text-slate-400">Baseado na TACO e no que você já come</p>
+                <h2 className="text-sm font-extrabold text-slate-950 dark:text-slate-50">
+                  Sugestões para o Saldo
+                </h2>
+                <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                  Baseado na TACO e no que você já come
+                </p>
               </div>
 
-              <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold">
+              <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-[11px] font-bold dark:bg-white/6">
                 <button
                   type="button"
                   onClick={() => setBudgetTab('eat')}
                   className={`rounded-full px-3 py-1 transition ${
-                    budgetTab === 'eat' ? 'bg-slate-950 text-white' : 'text-slate-500'
+                    budgetTab === 'eat'
+                      ? 'bg-emerald-500 text-slate-950'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   Pode Comer
@@ -547,7 +857,9 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                   type="button"
                   onClick={() => setBudgetTab('avoid')}
                   className={`rounded-full px-3 py-1 transition ${
-                    budgetTab === 'avoid' ? 'bg-rose-600 text-white' : 'text-slate-500'
+                    budgetTab === 'avoid'
+                      ? 'bg-rose-500 text-white'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   Evitar
@@ -560,19 +872,21 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                 {dailyGuidance.canEatNow.slice(0, 3).map((rec) => (
                   <div
                     key={rec.id}
-                    className="flex items-center justify-between gap-2 rounded-2xl border border-slate-100 bg-slate-50/70 p-3"
+                    className="bevel-card-elevated flex items-center justify-between gap-2 rounded-2xl p-3"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-slate-900">{rec.name}</p>
-                      <p className="text-[11px] font-semibold text-slate-500">
+                      <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                        {rec.name}
+                      </p>
+                      <p className="metric-num text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                         {rec.calories} kcal · P {Math.round(rec.proteinG)}g
-                        {rec.fromUserHabit ? ' · ★ hábito' : ''}
+                        {rec.fromUserHabit ? ' · ★' : ''}
                       </p>
                     </div>
                     <button
                       type="button"
                       onClick={() => onQuickLogRecommendation(rec)}
-                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-950 text-white transition hover:bg-slate-800"
+                      className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-emerald-500 text-slate-950 transition hover:bg-emerald-400"
                       aria-label={`Adicionar ${rec.name}`}
                     >
                       <Plus className="h-4 w-4" />
@@ -585,12 +899,16 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                 {dailyGuidance.avoidNow.slice(0, 3).map((alert) => (
                   <div
                     key={alert.id}
-                    className="flex items-start gap-2.5 rounded-2xl border border-rose-100 bg-rose-50/50 p-3"
+                    className="flex items-start gap-2.5 rounded-2xl border border-rose-500/20 bg-rose-500/8 p-3"
                   >
-                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-600" />
+                    <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-rose-500" />
                     <div>
-                      <p className="text-xs font-bold text-slate-900">{alert.title}</p>
-                      <p className="text-[11px] text-slate-500">{alert.reason}</p>
+                      <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                        {alert.title}
+                      </p>
+                      <p className="text-[11px] text-slate-600 dark:text-slate-400">
+                        {alert.reason}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -602,19 +920,16 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
       case 'favorites':
         if (favorites.length === 0) return null;
         return (
-          <section
-            key={widgetId}
-            className="rounded-[26px] border border-slate-200/70 bg-white p-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
-          >
+          <section key={widgetId} className="bevel-card rounded-[26px] p-4">
             <div className="flex items-center justify-between">
-              <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900">
+              <span className="flex items-center gap-1.5 text-xs font-extrabold text-slate-900 dark:text-slate-100">
                 <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
                 Repetir Favorito
               </span>
               <button
                 type="button"
                 onClick={() => onNavigate('scanner')}
-                className="text-[11px] font-bold text-slate-400 hover:text-slate-900"
+                className="text-[11px] font-bold text-slate-500 hover:text-emerald-500 dark:text-slate-400"
               >
                 Ver todos
               </button>
@@ -625,55 +940,19 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                   key={fav.id}
                   type="button"
                   onClick={() => onLogFavorite(fav)}
-                  className="flex shrink-0 items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-slate-50 px-3 py-2 text-left transition hover:border-slate-900 hover:bg-white"
+                  className="bevel-card-elevated flex shrink-0 items-center gap-2.5 rounded-2xl px-3 py-2 text-left transition hover:border-emerald-500/40"
                 >
                   <div>
-                    <p className="text-xs font-bold text-slate-900">{fav.title}</p>
-                    <p className="text-[10px] font-semibold text-slate-500">
+                    <p className="text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {fav.title}
+                    </p>
+                    <p className="metric-num text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                       {fav.totalCalories} kcal · P {Math.round(fav.totalProteinG)}g
                     </p>
                   </div>
-                  <Plus className="h-3.5 w-3.5 text-slate-900" />
+                  <Plus className="h-3.5 w-3.5 text-emerald-500" />
                 </button>
               ))}
-            </div>
-          </section>
-        );
-
-      case 'hydration':
-        return (
-          <section
-            key={widgetId}
-            className="flex items-center justify-between rounded-[26px] border border-slate-200/70 bg-white px-5 py-4 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
-          >
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-sky-50 text-sky-600">
-                <Droplets className="h-5 w-5" />
-              </div>
-              <div>
-                <h3 className="text-sm font-extrabold text-slate-950">Água</h3>
-                <p className="text-xs text-slate-400">
-                  {waterLitersConsumed}L / {dietPlan.waterLiters}L ({waterCupsToday}/
-                  {targetWaterCups} copos)
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-center gap-1.5">
-              <button
-                onClick={() => onUpdateWater(-1)}
-                className="flex h-9 w-9 items-center justify-center rounded-full border border-slate-200 text-slate-600 transition hover:bg-slate-100"
-                aria-label="Remover 1 copo de água"
-              >
-                <Minus className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => onUpdateWater(1)}
-                className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-950 text-white transition hover:bg-slate-800"
-                aria-label="Adicionar 1 copo de água"
-              >
-                <Plus className="h-4 w-4" />
-              </button>
             </div>
           </section>
         );
@@ -684,11 +963,13 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('progress')}
-              className="flex items-center justify-between rounded-[24px] border border-slate-200/70 bg-white p-4 text-left"
+              className="bevel-card flex items-center justify-between rounded-[24px] p-4 text-left transition hover:border-emerald-500/35"
             >
               <div>
-                <p className="text-[11px] font-semibold text-slate-400">Peso Atual</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-950">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  Peso Atual
+                </p>
+                <p className="metric-num mt-0.5 text-lg font-extrabold text-slate-950 dark:text-slate-50">
                   {profile.weightKg} kg
                 </p>
               </div>
@@ -698,46 +979,18 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('diet')}
-              className="flex items-center justify-between rounded-[24px] border border-slate-200/70 bg-white p-4 text-left"
+              className="bevel-card flex items-center justify-between rounded-[24px] p-4 text-left transition hover:border-emerald-500/35"
             >
               <div>
-                <p className="text-[11px] font-semibold text-slate-400">{goalInfo.shortLabel}</p>
-                <p className="mt-0.5 text-lg font-extrabold text-slate-950">
+                <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                  {goalInfo.shortLabel}
+                </p>
+                <p className="metric-num mt-0.5 text-lg font-extrabold text-slate-950 dark:text-slate-50">
                   {dietPlan.targetCalories} kcal
                 </p>
               </div>
               <ArrowRight className="h-5 w-5 text-slate-400" />
             </button>
-          </section>
-        );
-
-      case 'training_rec':
-        return (
-          <section
-            key={widgetId}
-            className="rounded-[26px] border border-slate-200/70 bg-white p-5 shadow-[0_2px_10px_rgba(15,23,42,0.03)]"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <Dumbbell className="h-4 w-4 text-slate-900" />
-                <div>
-                  <h2 className="text-sm font-extrabold text-slate-950">{trainingPlan.styleName}</h2>
-                  <p className="text-[11px] text-slate-400">
-                    Recomendado para sua dieta ({profile.trainingDaysPerWeek}x/sem)
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => onNavigate('training')}
-                className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-800 hover:bg-slate-200"
-              >
-                Ver guia
-              </button>
-            </div>
-            <p className="mt-3 flex items-start gap-2 rounded-2xl bg-slate-50 p-3 text-xs text-slate-600">
-              <Zap className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
-              <span>{trainingPlan.nutritionSynergy}</span>
-            </p>
           </section>
         );
 
@@ -748,8 +1001,8 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
 
   return (
     <div className="mx-auto max-w-2xl space-y-4">
-      {/* Signature Cal AI 7-Day Horizontal Week Strip */}
-      <div className="flex items-center justify-between gap-1 rounded-[24px] border border-slate-200/70 bg-white px-2.5 py-2.5 shadow-[0_2px_10px_rgba(15,23,42,0.02)] sm:px-4">
+      {/* 7-Day Horizontal Strip */}
+      <div className="bevel-card flex items-center justify-between gap-1 rounded-[24px] px-2.5 py-2.5 sm:px-4">
         {weekDays.map((d) => (
           <button
             key={d.dateKey}
@@ -757,20 +1010,20 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
             onClick={() => onSelectDateKey(d.dateKey)}
             className={`flex flex-1 flex-col items-center justify-center rounded-2xl py-2 transition ${
               d.isSelected
-                ? 'bg-slate-950 text-white shadow-sm'
-                : 'text-slate-500 hover:bg-slate-100'
+                ? 'bg-emerald-500 text-slate-950 shadow-sm shadow-emerald-500/25'
+                : 'text-slate-500 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-white/6'
             }`}
           >
             <span
               className={`text-[10px] font-bold ${
-                d.isSelected ? 'text-slate-300' : 'text-slate-400'
+                d.isSelected ? 'text-slate-900/75' : 'text-slate-400 dark:text-slate-500'
               }`}
             >
               {d.weekLetter}
             </span>
-            <span className="mt-0.5 text-xs font-extrabold sm:text-sm">{d.dayNum}</span>
+            <span className="metric-num mt-0.5 text-xs font-extrabold sm:text-sm">{d.dayNum}</span>
             {d.isToday && !d.isSelected && (
-              <span className="mt-0.5 h-1 w-1 rounded-full bg-slate-900" />
+              <span className="mt-0.5 h-1 w-1 rounded-full bg-emerald-500" />
             )}
           </button>
         ))}
@@ -778,43 +1031,50 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
 
       {/* Modular Home Editor Drawer */}
       {isEditingLayout && (
-        <section className="rounded-[26px] border-2 border-slate-900 bg-white p-4 shadow-md">
+        <section className="bevel-card rounded-[26px] border-emerald-500/40 p-4 shadow-lg">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <h3 className="text-sm font-extrabold text-slate-950">Personalizar Tela Inicial</h3>
-              <p className="text-[11px] text-slate-500">Mostre, oculte ou mude a ordem dos blocos.</p>
+              <h3 className="text-sm font-extrabold text-slate-950 dark:text-slate-50">
+                Personalizar Tela Inicial
+              </h3>
+              <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                Mostre, oculte ou reordene os módulos.
+              </p>
             </div>
             <button
               type="button"
               onClick={onResetHomeLayout}
-              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200"
+              className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-200 dark:bg-white/8 dark:text-slate-200 dark:hover:bg-white/12"
             >
               <RotateCcw className="h-3 w-3" />
-              Padrão Cal AI
+              Padrão Bevel
             </button>
           </div>
 
           <div className="mt-3 space-y-1.5">
             {homeLayout.map((widget, idx) => {
               const meta = WIDGET_META[widget.id];
+              if (!meta) return null;
               return (
                 <div
                   key={widget.id}
                   className={`flex items-center justify-between gap-2 rounded-2xl border px-3 py-2 ${
                     widget.visible
-                      ? 'border-slate-200 bg-slate-50/70'
-                      : 'border-slate-100 bg-slate-50/30 opacity-55'
+                      ? 'border-slate-200 bg-slate-50/70 dark:border-white/10 dark:bg-white/5'
+                      : 'border-slate-100 bg-slate-50/30 opacity-55 dark:border-white/5 dark:bg-white/2'
                   }`}
                 >
                   <div className="min-w-0">
-                    <p className="truncate text-xs font-bold text-slate-900">{meta.label}</p>
+                    <p className="truncate text-xs font-bold text-slate-900 dark:text-slate-100">
+                      {meta.label}
+                    </p>
                   </div>
                   <div className="flex shrink-0 items-center gap-1">
                     <button
                       type="button"
                       disabled={idx === 0}
                       onClick={() => onMoveHomeWidget(widget.id, -1)}
-                      className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 disabled:opacity-30"
+                      className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 disabled:opacity-30 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
                       aria-label="Subir"
                     >
                       <ArrowUp className="h-3.5 w-3.5" />
@@ -823,7 +1083,7 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                       type="button"
                       disabled={idx === homeLayout.length - 1}
                       onClick={() => onMoveHomeWidget(widget.id, 1)}
-                      className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 disabled:opacity-30"
+                      className="rounded-lg border border-slate-200 bg-white p-1 text-slate-600 disabled:opacity-30 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
                       aria-label="Descer"
                     >
                       <ArrowDown className="h-3.5 w-3.5" />
@@ -833,8 +1093,8 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
                       onClick={() => onToggleHomeWidget(widget.id)}
                       className={`rounded-lg p-1.5 transition ${
                         widget.visible
-                          ? 'bg-slate-950 text-white'
-                          : 'bg-slate-200 text-slate-500'
+                          ? 'bg-emerald-500 text-slate-950'
+                          : 'bg-slate-200 text-slate-500 dark:bg-white/10 dark:text-slate-400'
                       }`}
                       aria-label={widget.visible ? 'Ocultar' : 'Mostrar'}
                     >
@@ -858,13 +1118,15 @@ export const OverviewHub: React.FC<OverviewHubProps> = ({
       </div>
 
       {homeLayout.every((w) => !w.visible) && (
-        <div className="rounded-[28px] border border-dashed border-slate-300 bg-white p-8 text-center">
+        <div className="bevel-card rounded-[28px] border-dashed p-8 text-center">
           <CheckCircle2 className="mx-auto h-6 w-6 text-slate-400" />
-          <p className="mt-2 text-sm font-bold text-slate-700">Todos os módulos estão ocultos.</p>
+          <p className="mt-2 text-sm font-bold text-slate-700 dark:text-slate-300">
+            Todos os módulos estão ocultos.
+          </p>
           <button
             type="button"
             onClick={onResetHomeLayout}
-            className="mt-3 rounded-full bg-slate-950 px-5 py-2 text-xs font-bold text-white"
+            className="mt-3 rounded-full bg-emerald-500 px-5 py-2 text-xs font-extrabold text-slate-950"
           >
             Restaurar padrão
           </button>

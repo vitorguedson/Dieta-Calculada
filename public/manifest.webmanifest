@@ -1,11 +1,11 @@
 {
-  "name": "Dieta Calculada — Foto, Nutrição & Treino",
+  "name": "Dieta Calculada — Nutrição, Score & Hábitos",
   "short_name": "Dieta Calculada",
-  "description": "Calcule calorias pela foto do prato, texto natural ou código de barras, planeje sua dieta e acompanhe seu treino com progressão de carga.",
+  "description": "Calcule calorias pela foto do prato, texto natural ou código de barras, acompanhe seu Nutrition Score (0–100) e registre seus hábitos diários.",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#f8fafc",
-  "theme_color": "#0f172a",
+  "background_color": "#0B0D10",
+  "theme_color": "#0B0D10",
   "lang": "pt-BR",
   "icons": [
     {
